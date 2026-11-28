@@ -1,0 +1,10 @@
+{
+  "name": "mic-test",
+  "version": "0.1.0",
+  "description": "Zepp OS : test du micro (Recorder) sur Amazfit Bip Max",
+  "main": "app.js",
+  "private": true,
+  "devDependencies": {
+    "@zeppos/device-types": "^3.0.0"
+  }
+}
