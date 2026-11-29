@@ -4,7 +4,7 @@
 import { BaseSideService } from "@zeppos/zml/base-side";
 
 // Colle ici l'URL de ton webhook (ex. https://n8n.example.com/webhook/xxxx). Vide = pas d'envoi.
-const WEBHOOK_URL = "";
+const WEBHOOK_URL = "https://n8nprod.open-s.fr/webhook/bip-audio-test-7f3a9c2e";
 
 let current = null;
 
