@@ -19,7 +19,7 @@ function getConfig() {
 
 // Config transmise à la montre : sans secrets.
 function publicConfig(cfg) {
-  return { trigger: cfg.trigger, mode: cfg.mode, key: cfg.key, maxSec: cfg.maxSec, hasUrl: !!cfg.url };
+  return { trigger: cfg.trigger, mode: cfg.mode, maxSec: cfg.maxSec, hasUrl: !!cfg.url };
 }
 
 function decodedLength(b64) {

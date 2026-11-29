@@ -3,7 +3,6 @@
 export const DEFAULTS = {
   trigger: "screen", // "screen" | "key"
   mode: "hold", // "hold" (rester appuyé) | "toggle" (1 appui démarre, 1 appui arrête)
-  key: "UP", // bouton physique : UP | DOWN | SELECT | HOME | SHORTCUT
   maxSec: "30", // durée max d'un enregistrement (secondes)
   url: "", // webhook de la destination
   authName: "", // nom de l'en-tête d'authentification (ex. Authorization)
@@ -11,8 +10,6 @@ export const DEFAULTS = {
 };
 
 export const KEYS = Object.keys(DEFAULTS);
-
-export const KEY_CHOICES = ["UP", "DOWN", "SELECT", "HOME", "SHORTCUT"];
 
 export function normalize(raw) {
   const cfg = {};

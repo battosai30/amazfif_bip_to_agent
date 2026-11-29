@@ -14,9 +14,8 @@ zeus preview          # puis scanner le QR code : app Zepp > ta montre > Mode d�
 
 ## Configurer (app Zepp sur le téléphone)
 App Zepp > Profil > ta montre > **Voix Agent** > **Réglages** :
-- **Déclenchement** : bouton à l'écran ou bouton physique.
-- **Mode** : rester appuyé (push-to-talk) ou 1 appui démarre / 1 appui arrête.
-- **Bouton physique** : UP / DOWN / SELECT / HOME / SHORTCUT.
+- **Pour parler, j'utilise…** : l'écran ou un bouton de la montre.
+- **Comment ?** : je reste appuyé (push-to-talk) ou 1 appui démarre / 1 appui arrête.
 - **Durée maximale** : 3 à 120 s (30 s par défaut).
 - **URL du webhook** + en-tête d'authentification optionnel.
 
@@ -24,8 +23,10 @@ Destination d'exemple (n8n Opens, répond par un écho) :
 `https://n8nprod.open-s.fr/webhook/voix-agent-echo-5d1b8e`
 
 ## Sur la montre
-- Le bouton à l'écran fonctionne toujours. Le bouton physique choisi n'est intercepté qu'en mode « Bouton physique ».
+- Gros bouton micro : orange au repos, rouge avec anneau de progression pendant l'enregistrement,
+  gris pendant l'envoi ; halo vert quand la réponse arrive.
+- Le bouton à l'écran fonctionne dans tous les modes.
+- **Bouton physique** : la première fois, l'app demande « Quel bouton ? » → appuie sur celui à utiliser,
+  il est mémorisé. « Changer de bouton » (en bas de l'écran) pour recommencer.
 - Vibration au début et à la fin de l'enregistrement, puis à la réception de la réponse.
-- Affichage : « Réponse » + texte court, « Envoyé ✓ », « L'agent réfléchit… » (attente `poll_url`), ou « Échec ».
-- **Ligne grise en bas** : nom et événement de chaque bouton physique pressé
-  (`Touche UP · PRESS`…). Sert à repérer quel bouton la montre laisse à l'app.
+- Affichage : « Réponse » + carte texte, « Envoyé ✓ », « L'agent réfléchit… » (attente `poll_url`), ou « Échec ».

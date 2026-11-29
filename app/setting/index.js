@@ -1,21 +1,26 @@
 // Page Réglages (affichée dans l'app Zepp, sur le téléphone).
-import { DEFAULTS, KEY_CHOICES, normalize } from "../shared/config";
+import { DEFAULTS, normalize } from "../shared/config";
 
-const COLORS = {
-  primary: "#fc6950",
-  idle: "#e9e9e9",
-  text: "#333333",
-  muted: "#888888",
+const C = {
+  accent: "#fc6950",
+  chip: "#f1f1f3",
+  text: "#1c1c1e",
+  muted: "#8e8e93",
+  card: "#ffffff",
+  bg: "#f6f6f8",
 };
 
-function label(text) {
-  return View({ style: { marginTop: "18px", marginBottom: "6px", fontSize: "15px", fontWeight: "bold", color: COLORS.text } }, [
-    Text({}, [text]),
-  ]);
+function title(text, sub) {
+  const parts = [View({ style: { fontSize: "16px", fontWeight: "bold", color: C.text } }, [Text({}, [text])])];
+  if (sub) parts.push(View({ style: { marginTop: "2px", fontSize: "12px", color: C.muted } }, [Text({}, [sub])]));
+  return View({ style: { marginBottom: "6px" } }, parts);
 }
 
-function hint(text) {
-  return View({ style: { marginTop: "4px", fontSize: "12px", color: COLORS.muted } }, [Text({}, [text])]);
+function card(children) {
+  return View(
+    { style: { background: C.card, borderRadius: "14px", padding: "14px 14px 10px", marginBottom: "14px" } },
+    children
+  );
 }
 
 AppSettingsPage({
@@ -30,20 +35,20 @@ AppSettingsPage({
     this.state.props.settingsStorage.setItem(key, String(value));
   },
 
-  // Rangée de boutons à choix unique.
+  // Choix unique présenté en « pastilles » ; la pastille active est colorée.
   choice(key, options) {
     const current = this.getVal(key);
     return View(
-      { style: { display: "flex", flexDirection: "row", flexWrap: "wrap" } },
+      { style: { display: "flex", flexDirection: "row", flexWrap: "wrap", marginTop: "4px" } },
       options.map(([value, text]) =>
         Button({
-          label: text,
+          label: (current === value ? "✓ " : "") + text,
           style: {
-            margin: "4px",
-            fontSize: "13px",
-            borderRadius: "20px",
-            background: current === value ? COLORS.primary : COLORS.idle,
-            color: current === value ? "white" : COLORS.text,
+            margin: "0 8px 8px 0",
+            fontSize: "14px",
+            borderRadius: "18px",
+            background: current === value ? C.accent : C.chip,
+            color: current === value ? "white" : C.text,
           },
           onClick: () => this.setVal(key, value),
         })
@@ -51,12 +56,12 @@ AppSettingsPage({
     );
   },
 
-  input(key, title) {
+  input(key, label) {
     return TextInput({
-      label: title,
+      label,
       value: this.state.props.settingsStorage.getItem(key) || "",
       maxLength: 500,
-      subStyle: { color: COLORS.text, fontSize: "14px" },
+      subStyle: { color: C.text, fontSize: "14px" },
       onChange: (val) => this.setVal(key, (val || "").trim()),
     });
   },
@@ -66,53 +71,55 @@ AppSettingsPage({
     const cfg = normalize({
       trigger: this.getVal("trigger"),
       mode: this.getVal("mode"),
-      key: this.getVal("key"),
       maxSec: this.getVal("maxSec"),
       url: this.getVal("url"),
     });
 
-    const sections = [
-      View({ style: { fontSize: "20px", fontWeight: "bold", color: COLORS.text } }, [Text({}, ["Voix Agent"])]),
-      hint("Les réglages sont envoyés automatiquement à la montre."),
-
-      label("Déclenchement"),
-      this.choice("trigger", [
-        ["screen", "Bouton à l'écran"],
-        ["key", "Bouton physique"],
+    return View({ style: { padding: "16px", background: C.bg } }, [
+      View({ style: { fontSize: "22px", fontWeight: "bold", color: C.text, marginBottom: "4px" } }, [Text({}, ["Voix Agent"])]),
+      View({ style: { fontSize: "12px", color: C.muted, marginBottom: "16px" } }, [
+        Text({}, ["Les changements sont envoyés à la montre automatiquement."]),
       ]),
 
-      label("Mode"),
-      this.choice("mode", [
-        ["hold", "Rester appuyé"],
-        ["toggle", "1 appui démarre / 1 appui arrête"],
+      card(
+        [
+          title("Pour parler, j'utilise…"),
+          this.choice("trigger", [
+            ["screen", "L'écran"],
+            ["key", "Un bouton de la montre"],
+          ]),
+        ].concat(
+          cfg.trigger === "key"
+            ? [
+                View({ style: { fontSize: "12px", color: C.muted, marginTop: "2px" } }, [
+                  Text({}, ["Sur la montre, appuie une fois sur le bouton à utiliser : il est mémorisé. « Changer de bouton » en bas de l'écran pour recommencer."]),
+                ]),
+              ]
+            : []
+        )
+      ),
+
+      card([
+        title("Comment ?"),
+        this.choice("mode", [
+          ["hold", "Je reste appuyé"],
+          ["toggle", "1 appui démarre, 1 appui arrête"],
+        ]),
       ]),
-    ];
 
-    if (cfg.trigger === "key") {
-      sections.push(
-        label("Bouton physique"),
-        this.choice(
-          "key",
-          KEY_CHOICES.map((k) => [k, k])
-        ),
-        hint("Sur la montre, la ligne du bas affiche le nom de chaque bouton pressé : choisis celui qui convient.")
-      );
-    }
+      card([
+        title("Durée maximale", "En secondes, entre 3 et 120. Actuellement : " + cfg.maxSec + " s"),
+        this.input("maxSec", "Secondes"),
+      ]),
 
-    sections.push(
-      label("Durée maximale (secondes)"),
-      this.input("maxSec", "Secondes"),
-      hint("Entre 3 et 120 s. Valeur actuelle : " + cfg.maxSec + " s."),
-
-      label("Destination (webhook)"),
-      this.input("url", "URL du webhook"),
-      hint("Reçoit un POST JSON (contrat v1, voir docs/ARCHITECTURE.md)."),
-
-      label("Authentification (optionnelle)"),
-      this.input("authName", "Nom de l'en-tête (ex. Authorization)"),
-      this.input("authValue", "Valeur (ex. Bearer xxx)")
-    );
-
-    return View({ style: { padding: "12px 20px" } }, sections);
+      card([
+        title("Destination", "Webhook qui reçoit l'audio, le transcrit et répond (contrat v1)."),
+        this.input("url", "URL du webhook"),
+        View({ style: { height: "8px" } }, []),
+        title("Authentification", "Optionnelle : en-tête HTTP ajouté à chaque envoi."),
+        this.input("authName", "Nom (ex. Authorization)"),
+        this.input("authValue", "Valeur (ex. Bearer xxx)"),
+      ]),
+    ]);
   },
 });
