@@ -1,6 +1,6 @@
 # Architecture — Amazfit Bip Max → agent IA
 
-État : **décisions de conception v1** (aucun code v1 écrit pour l'instant).
+État : **v1 codée** dans [`app/`](../app) — à tester sur la montre.
 Validé sur montre : enregistrement micro (`device:os.mic`) et transfert audio montre → téléphone → webhook n8n.
 
 ## Vue d'ensemble
@@ -74,7 +74,9 @@ Règles :
 
 ## Plan v1
 
-1. Page Réglages (app Zepp) : mode d'enregistrement, URL, en-tête d'auth.
-2. Montre : 4 modes d'enregistrement, vibrations, écran réponse.
-3. Téléphone : envoi selon le contrat v1, gestion `done` / `accepted` + `poll_url` / « Envoyé ✓ ».
-4. Exemple de destination n8n : webhook → transcription → agent → `reply` court.
+1. ✅ Page Réglages (app Zepp) : mode d'enregistrement, URL, en-tête d'auth. — `app/setting/`
+2. ✅ Montre : 4 modes d'enregistrement, vibrations, écran réponse. — `app/page/`
+3. ✅ Téléphone : envoi selon le contrat v1, gestion `done` / `accepted` + `poll_url` / « Envoyé ✓ ». — `app/app-side/`
+4. ⏳ Destination n8n : écho en place (`voix-agent-echo-5d1b8e`) ; reste webhook → transcription → agent → `reply` court.
+
+À tester sur la montre : rendu de la page Réglages, boutons physiques utilisables, maintien écran (CLICK_DOWN/UP).
