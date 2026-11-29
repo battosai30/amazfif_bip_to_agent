@@ -1,0 +1,80 @@
+# Architecture — Amazfit Bip Max → agent IA
+
+État : **décisions de conception v1** (aucun code v1 écrit pour l'instant).
+Validé sur montre : enregistrement micro (`device:os.mic`) et transfert audio montre → téléphone → webhook n8n.
+
+## Vue d'ensemble
+
+```
+MONTRE (Zepp OS 4.x)           TÉLÉPHONE (Side Service, app Zepp)        DESTINATION (une seule)
+- capture audio (Opus)  ─BLE─▶ - reçoit l'audio (morceaux base64)  ─HTTPS─▶ webhook : n8n, Paperclip,
+- modes d'enregistrement       - envoie à LA destination configurée          Hermès, autre…
+- affiche la réponse    ◀───── - attend / interroge la réponse       ◀─────  transcrit + traite
+  courte + vibration           - page Réglages (dans l'app Zepp)
+```
+
+## Décisions
+
+| # | Sujet | Décision |
+|---|---|---|
+| D1 | Mode d'enregistrement | Choisi par l'utilisateur dans les Réglages : bouton écran ou bouton physique, en maintien (push-to-talk) ou bascule (1 appui démarre, 1 appui arrête). Durée max + vibration début/fin. |
+| D2 | Destinations | **Une seule destination active**, configurée dans les Réglages (URL + en-tête d'authentification optionnel). Pas de choix à la volée sur la montre. |
+| D3 | Transcription | **Faite par chaque destination.** L'app envoie uniquement l'audio. Une destination qui n'accepte que du texte (ex. Paperclip) a besoin d'un intermédiaire qui transcrit (ex. un workflow n8n devant). |
+| D4 | Réponse | Optionnelle. Si la destination renvoie un texte court, il s'affiche sur la montre (avec vibration) ; sinon « Envoyé ✓ ». La concision est de la responsabilité de la destination. |
+| D5 | Contrat | Un format JSON unique et versionné (ci-dessous), commun à toutes les destinations. |
+
+APIs Zepp OS repérées (types officiels, à tester sur la montre) :
+- écran maintenu : événements widget `CLICK_DOWN` / `CLICK_UP` (`@zos/ui`) ;
+- bouton physique : `onKey` avec `KEY_EVENT_PRESS` / `KEY_EVENT_RELEASE` / `KEY_EVENT_CLICK` (`@zos/interaction`).
+  À vérifier : quel bouton de la Bip Max est utilisable par l'app (l'un sert probablement de « retour »).
+- À vérifier : lancer l'app directement depuis un bouton physique (raccourci système).
+
+## Contrat HTTP v1
+
+### Requête (téléphone → destination)
+
+`POST <url configurée>` — `Content-Type: application/json` — en-tête d'authentification optionnel (nom + valeur configurés).
+
+```json
+{
+  "v": 1,
+  "id": "1764400000000-ab12",
+  "ts": "2026-11-29T08:54:00.000Z",
+  "source": "zepp",
+  "device": "Amazfit Bip Max",
+  "audio": {
+    "format": "opus",
+    "encoding": "base64",
+    "size": 9698,
+    "duration_ms": 5000,
+    "data": "<base64>"
+  }
+}
+```
+
+### Réponses acceptées (destination → téléphone)
+
+| Réponse | Effet sur la montre |
+|---|---|
+| `{"status":"done","reply":"Texte court"}` | affiche `reply` + vibration |
+| `{"status":"accepted","poll_url":"https://…","retry_after_ms":2000}` | le téléphone interroge `poll_url` (GET) jusqu'à `done` / `error` ou 60 s, tant que l'app est ouverte |
+| `{"status":"error","reply":"message"}` | affiche l'erreur |
+| tout autre 2xx (y compris corps vide / non JSON) | « Envoyé ✓ » |
+| non-2xx / réseau | « Échec » + code |
+
+Règles :
+- `reply` : texte brut, **≤ 140 caractères conseillés** (tronqué au-delà sur la montre).
+- Répondre en **moins de ~8 s** (limite d'environ 10 s des requêtes Zepp côté téléphone) ; au-delà, utiliser `accepted` + `poll_url`.
+
+## Contraintes connues
+
+- Transfert BLE montre → téléphone : ~4 s pour 5 s d'audio (~9,7 Ko).
+- `fetch` côté téléphone : corps texte (JSON) ; pas d'envoi `multipart` documenté.
+- Timeout des requêtes côté téléphone ~10 s (rapporté par d'autres développeurs).
+
+## Plan v1
+
+1. Page Réglages (app Zepp) : mode d'enregistrement, URL, en-tête d'auth.
+2. Montre : 4 modes d'enregistrement, vibrations, écran réponse.
+3. Téléphone : envoi selon le contrat v1, gestion `done` / `accepted` + `poll_url` / « Envoyé ✓ ».
+4. Exemple de destination n8n : webhook → transcription → agent → `reply` court.
