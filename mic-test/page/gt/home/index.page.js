@@ -4,6 +4,9 @@ import * as hmUI from "@zos/ui";
 import { getDeviceInfo } from "@zos/device";
 import { statSync } from "@zos/fs";
 import { create, id, codec } from "@zos/media";
+import { queryPermission, requestPermission } from "@zos/app";
+
+const MIC_PERMISSION = "device:os.mic";
 
 const { width: W, height: H } = getDeviceInfo();
 const DURATION_MS = 5000;
@@ -22,10 +25,50 @@ function log(msg) {
   }
 }
 
+// Vérifie / demande la permission micro (device:os.mic), puis lance l'enregistrement.
 function runTest() {
   if (busy) return;
   busy = true;
   lines = [];
+
+  let state;
+  try {
+    state = queryPermission({ permissions: [MIC_PERMISSION] })[0];
+  } catch (e) {
+    log("queryPermission: " + e);
+  }
+  // 0 = non autorisé, 1 = permission inconnue, 2 = autorisé
+  log("Permission micro: " + state);
+  if (state === 2) {
+    record();
+    return;
+  }
+
+  try {
+    const res = requestPermission({
+      permissions: [MIC_PERMISSION],
+      callback: (result) => {
+        log("Réponse autorisation: " + JSON.stringify(result));
+        if (result && result[0] === 2) {
+          record();
+        } else {
+          log("Micro refusé.");
+          busy = false;
+        }
+      },
+    });
+    log("Demande d'autorisation... (" + res + ")");
+    // 2 = déjà autorisé, pas de callback attendu
+    if (res === 2) record();
+    // 1 = rien à demander : on tente quand même
+    if (res === 1) record();
+  } catch (e) {
+    log("requestPermission: " + e);
+    record();
+  }
+}
+
+function record() {
   log("Création du Recorder...");
 
   let recorder;

@@ -28,5 +28,4 @@ Elle enregistre 5 s en Opus (`@zos/media` → Recorder), puis affiche la taille 
 ## Notes
 - `appId` (1090001) est une valeur de test. Si `zeus preview` le refuse, crée une app sur la
   console développeur Zepp et remplace `appId` dans `app.json` par celui qu'elle te donne.
-- Permissions : la doc Zepp ne liste aucune permission pour le Recorder ; on n'en déclare donc aucune.
-  Si l'écran affiche une erreur de permission, c'est la piste à creuser.
+- Permission micro : `device:os.mic` (déclarée dans app.json et demandée au lancement du test).
