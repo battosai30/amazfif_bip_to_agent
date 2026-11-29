@@ -2,17 +2,22 @@
   "configVersion": "v3",
   "app": {
     "appId": 1090001,
-    "appName": "Test Micro",
+    "appName": "Test Audio",
     "appType": "app",
     "version": {
-      "code": 1,
-      "name": "0.1.0"
+      "code": 2,
+      "name": "0.2.0"
     },
     "icon": "icon.png",
     "vender": "amazfit-bip-to-agent",
-    "description": "Test d'enregistrement micro (Recorder @zos/media)"
+    "description": "Test micro + transfert audio montre -> téléphone"
   },
-  "permissions": ["data:os.device.info", "device:os.local_storage", "device:os.mic"],
+  "permissions": [
+    "data:os.device.info",
+    "device:os.local_storage",
+    "device:os.mic",
+    "device:os.ble"
+  ],
   "runtime": {
     "apiVersion": {
       "compatible": "4.0",
@@ -25,19 +30,32 @@
     "gt": {
       "module": {
         "page": {
-          "pages": ["page/gt/home/index.page"]
+          "pages": [
+            "page/gt/home/index.page"
+          ]
+        },
+        "app-side": {
+          "path": "app-side/index"
         }
       },
       "platforms": [
-        { "st": "r" },
-        { "st": "s" }
+        {
+          "st": "r"
+        },
+        {
+          "st": "s"
+        }
       ],
       "designWidth": 480
     }
   },
   "i18n": {
-    "en-US": { "appName": "Test Micro" },
-    "fr-FR": { "appName": "Test Micro" }
+    "en-US": {
+      "appName": "Test Audio"
+    },
+    "fr-FR": {
+      "appName": "Test Audio"
+    }
   },
   "defaultLanguage": "en-US"
 }

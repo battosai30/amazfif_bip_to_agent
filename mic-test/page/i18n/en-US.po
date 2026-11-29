@@ -1,2 +1,2 @@
 msgid "appName"
-msgstr "Test Micro"
+msgstr "Test Audio"
