@@ -1,0 +1,191 @@
+// Banc d'essai de la page montre : modules Zepp simulés (stricts), minuteries simulées.
+// Usage : cd tools/harness && npm install && npm test
+import { build } from "esbuild";
+import path from "path";
+import { fileURLToPath } from "url";
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+process.chdir(HERE);
+const M = path.join(HERE, "mocks");
+const APP = path.join(HERE, "..", "..", "app");
+await build({
+  entryPoints: [APP + "/page/gt/home/index.page.js"], bundle: true, format: "esm", outfile: "out/page.mjs", logLevel: "error",
+  alias: { "@zos/ui": M + "/ui.js", "@zos/device": M + "/device.js", "@zos/fs": M + "/fs.js", "@zos/media": M + "/media.js", "@zos/app": M + "/app.js",
+    "@zos/storage": M + "/storage.js", "@zos/sensor": M + "/sensor.js", "@zos/display": M + "/display.js", "@zos/interaction": M + "/interaction.js", "@zeppos/zml/base-page": M + "/zml.js" },
+});
+// --- horloge et minuteries simulées ---
+let now = 1_700_000_000_000, tid = 0; const timers = new Map();
+Date.now = () => now;
+globalThis.setTimeout = (fn, ms) => { const id = ++tid; timers.set(id, { at: now + (ms || 0), fn, every: 0 }); return id; };
+globalThis.setInterval = (fn, ms) => { const id = ++tid; timers.set(id, { at: now + ms, fn, every: ms }); return id; };
+globalThis.clearTimeout = globalThis.clearInterval = (id) => timers.delete(id);
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+async function advance(ms) {
+  const end = now + ms;
+  for (;;) {
+    let next = null;
+    for (const [id, t] of timers) if (t.at <= end && (!next || t.at < next[1].at)) next = [id, t];
+    if (!next) break;
+    const [id, t] = next; now = t.at;
+    if (t.every) t.at += t.every; else timers.delete(id);
+    t.fn(); await flush();
+  }
+  now = end; await flush();
+}
+// --- réponses simulées du téléphone ---
+let endResult = { state: "done", reply: "RDV ajouté jeudi à 14 h avec Marie." };
+const cfg = { trigger: "screen", mode: "hold", maxSec: "30", hasUrl: true, host: "n8nprod.open-s.fr" };
+const calls = [];
+globalThis.__responder = async (data) => {
+  calls.push(data.method);
+  if (data.method === "config.get") return cfg;
+  if (data.method === "audio.end") return endResult;
+  return { ok: true };
+};
+globalThis.Page = (o) => (globalThis.__page = o);
+const ui = await import("./mocks/ui.js");
+const media = await import("./mocks/media.js");
+const sensor = await import("./mocks/sensor.js");
+const storage = await import("./mocks/storage.js");
+const KEYS = await import("./mocks/interaction.js");
+await import("./out/page.mjs");
+const page = globalThis.__page;
+let fails = 0;
+const ok = (cond, msg) => { console.log((cond ? "OK   " : "FAIL ") + msg); if (!cond) fails++; };
+const W = () => ui.widgets;
+const byText = (t) => W().find((w) => w.props.text === t);
+const vis = (w) => w && w.props.VISIBLE !== false;
+// identification des widgets par ordre de création
+page.onInit(); page.build(); await flush();
+const [clock, glow, spinner, orb, icon] = W();
+const bars = W().slice(5, 10), dots = W().slice(10, 13);
+const primary = W()[13], timer = W()[14], secondary = W()[15];
+const lastPill = W()[16], lastText = W()[17], retryPill = W()[18], retryText = W()[19];
+const [rBg, rDot, rTitle, rTime, rBody, rPill, rMic, rPillText] = W().slice(20, 28);
+
+ok(globalThis.__statusBar === false, "barre système masquée");
+ok(clock.props.text === "09:05", "horloge 09:05");
+ok(primary.props.text === "Maintiens pour parler" && vis(primary), "repos : « Maintiens pour parler »");
+ok(secondary.props.text === "n8nprod.open-s.fr", "repos : hôte de destination affiché");
+ok(!vis(rBg) && !vis(rBody), "écran réponse masqué au départ");
+ok(ui.anims.some((a) => a.w === glow && a.cfg.anim_steps[0].anim_prop === ui.prop.ALPHA), "halo : respiration lancée");
+
+// --- maintien à l'écran ---
+orb.fire(ui.event.CLICK_DOWN); await flush();
+ok(orb.props.src === "orb_rec.png" && glow.props.src === "glow_rec.png", "enregistrement : orbe rouge");
+ok(bars.every(vis) && !vis(icon), "enregistrement : barres visibles, micro masqué");
+const h0 = bars[2].props.h; await advance(3000);
+ok(timer.props.text === "0:03" && vis(timer) && !vis(primary), "enregistrement : chrono 0:03");
+ok(bars[2].props.h !== h0, "barres animées");
+orb.fire(ui.event.CLICK_UP); await flush();
+ok(orb.props.src === "orb_send.png" && vis(spinner), "envoi : orbe bleue + anneau");
+await advance(600);
+ok(calls.filter((c) => c === "audio.chunk").length === 4, "4 morceaux envoyés");
+ok(vis(rBg) && vis(rBody) && rBody.props.text === "RDV ajouté jeudi à 14 h avec Marie.", "réponse affichée en plein écran");
+ok(rBody.props.text_size === 52, "réponse courte en 52 px (taille " + rBody.props.text_size + ")");
+ok(ui.anims.some((a) => a.w === rBody), "réponse : apparition animée");
+ok(sensor.vib.includes(2), "vibration à la réponse");
+ok(!!storage.localStorage.getItem("lastReply"), "dernière réponse mémorisée");
+rBg.fire(ui.event.CLICK_UP); await flush();
+ok(!vis(rBg) && vis(lastPill) && vis(lastText), "fermeture : pastille « Dernière réponse »");
+lastText.fire(ui.event.CLICK_UP); await flush();
+ok(vis(rBody), "réouverture de la dernière réponse");
+
+// --- réponse longue + répondre depuis l'écran réponse (maintien) ---
+endResult = { state: "done", reply: "C'est noté : relance du devis Dupont demain matin, et je préviens Julie que la livraison est décalée à vendredi." };
+rPill.fire(ui.event.CLICK_DOWN); await flush();
+await advance(2000);
+ok(rPillText.props.text === "• 0:02" && vis(rBg), "réponse : la pastille affiche l'enregistrement");
+rPill.fire(ui.event.CLICK_UP); await flush();
+ok(!vis(rBg) && orb.props.src === "orb_send.png", "relâché : envoi depuis l'écran réponse");
+await advance(600);
+ok(vis(rBody) && rBody.props.text_size < 52 && rBody.props.text_size >= 31, "réponse longue ajustée (" + rBody.props.text_size + " px)");
+rBg.fire(ui.event.CLICK_UP); await flush();
+
+// --- erreur puis nouvel essai ---
+endResult = { state: "error", reply: "HTTP 500" };
+orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
+ok(orb.props.src === "orb_err.png" && primary.props.text === "Échec de l'envoi" && secondary.props.text === "HTTP 500", "erreur affichée");
+ok(vis(retryPill) && vis(retryText) && !vis(lastPill), "pastille « Réessayer »");
+endResult = { state: "sent" };
+const chunksBefore = calls.filter((c) => c === "audio.chunk").length;
+retryText.fire(ui.event.CLICK_UP); await flush(); await advance(10);
+ok(calls.filter((c) => c === "audio.chunk").length === chunksBefore + 4, "nouvel essai : audio renvoyé");
+ok(orb.props.src === "orb_done.png" && primary.props.text === "Envoyé", "« Envoyé » (orbe verte)");
+await advance(2600);
+ok(orb.props.src === "orb_idle.png" && primary.props.text === "Maintiens pour parler", "retour au repos après 2,5 s");
+
+// --- trop court ---
+orb.fire(ui.event.CLICK_DOWN); await advance(300); orb.fire(ui.event.CLICK_UP); await flush();
+ok(primary.props.text === "Trop court", "enregistrement trop court ignoré");
+await advance(1300);
+ok(primary.props.text === "Maintiens pour parler", "puis retour au repos");
+
+// --- agent lent : attente puis réponse poussée ---
+endResult = { state: "pending" };
+orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
+ok(orb.props.src === "orb_think.png" && dots.every(vis) && primary.props.text === "L'agent réfléchit…", "attente : orbe violette + points");
+await advance(500);
+page.onCall({ method: "reply", params: { state: "done", reply: "Voilà." } }); await flush();
+ok(vis(rBody) && rBody.props.text === "Voilà.", "réponse tardive affichée");
+rBg.fire(ui.event.CLICK_UP); await flush();
+
+// --- durée maximale ---
+endResult = { state: "sent" };
+page.onCall({ method: "config", params: { ...cfg, maxSec: "5" } }); await flush();
+orb.fire(ui.event.CLICK_DOWN); await advance(5100);
+ok(orb.props.src === "orb_send.png" || orb.props.src === "orb_done.png", "arrêt automatique à la durée max");
+orb.fire(ui.event.CLICK_UP); await advance(3000);
+
+// --- bascule à l'écran ---
+page.onCall({ method: "config", params: { ...cfg, mode: "toggle" } }); await flush();
+ok(primary.props.text === "Touche pour parler", "bascule : « Touche pour parler »");
+orb.fire(ui.event.CLICK_DOWN); orb.fire(ui.event.CLICK_UP); await flush();
+ok(orb.props.src === "orb_rec.png", "bascule : 1er appui démarre");
+await advance(2000);
+orb.fire(ui.event.CLICK_DOWN); orb.fire(ui.event.CLICK_UP); await flush();
+ok(orb.props.src === "orb_send.png", "bascule : 2e appui arrête et envoie");
+await advance(3500);
+
+// --- bouton physique ---
+page.onCall({ method: "config", params: { ...cfg, trigger: "key", mode: "toggle" } }); await flush();
+ok(primary.props.text === "Quel bouton ?", "bouton physique : apprentissage demandé");
+let r = globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_PRESS);
+ok(r === true && primary.props.text === "Bouton enregistré", "bouton appris");
+globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_RELEASE); globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
+ok(orb.props.src === "orb_idle.png", "fin de l'appui d'apprentissage ignorée");
+await advance(1600);
+ok(primary.props.text === "Appuie sur le bouton" && secondary.props.text === "Changer de bouton", "repos bouton : textes adaptés");
+ok(globalThis.__onKey(KEYS.KEY_UP, KEYS.KEY_EVENT_CLICK) === false, "autre bouton : laissé au système");
+globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
+ok(orb.props.src === "orb_rec.png", "bouton (bascule) : démarre");
+await advance(1500);
+globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
+ok(orb.props.src === "orb_send.png", "bouton (bascule) : arrête");
+await advance(3500);
+page.onCall({ method: "config", params: { ...cfg, trigger: "key", mode: "hold" } }); await flush();
+globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_PRESS); await flush();
+ok(orb.props.src === "orb_rec.png", "bouton (maintien) : appui démarre");
+await advance(1500);
+globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_RELEASE); await flush();
+ok(orb.props.src === "orb_send.png", "bouton (maintien) : relâché envoie");
+await advance(3500);
+secondary.fire(ui.event.CLICK_UP); await flush();
+ok(primary.props.text === "Quel bouton ?", "« Changer de bouton » relance l'apprentissage");
+globalThis.__onKey(KEYS.KEY_DOWN, KEYS.KEY_EVENT_CLICK); await advance(1600);
+ok(storage.localStorage.getItem("learnedKey") === String(KEYS.KEY_DOWN), "nouveau bouton mémorisé");
+
+// --- BACK ferme l'écran réponse ---
+page.onCall({ method: "config", params: { ...cfg } }); await flush();
+lastText.fire(ui.event.CLICK_UP); await flush();
+ok(vis(rBody), "réponse ouverte");
+ok(globalThis.__onKey(KEYS.KEY_BACK, KEYS.KEY_EVENT_CLICK) === true && !vis(rBody), "BACK ferme l'écran réponse");
+ok(globalThis.__onKey(KEYS.KEY_BACK, KEYS.KEY_EVENT_CLICK) === false, "BACK sinon laissé au système (quitter)");
+
+// --- sans destination ---
+page.onCall({ method: "config", params: { ...cfg, hasUrl: false, host: "" } }); await flush();
+ok(secondary.props.text === "Destination à configurer dans l'app Zepp", "sans URL : invitation à configurer");
+
+page.onDestroy();
+ok(media.recLog.filter((x) => x[0] === "start").length === media.recLog.filter((x) => x[0] === "stop").length, "chaque enregistrement est arrêté");
+console.log(fails ? "\n" + fails + " ÉCHEC(S)" : "\nTOUT EST OK");
+process.exit(fails ? 1 : 0);

@@ -5,8 +5,8 @@
     "appName": "Voix Agent",
     "appType": "app",
     "version": {
-      "code": 1,
-      "name": "1.0.0"
+      "code": 2,
+      "name": "1.1.0"
     },
     "icon": "icon.png",
     "vender": "amazfit-bip-to-agent",
@@ -30,7 +30,9 @@
     "gt": {
       "module": {
         "page": {
-          "pages": ["page/gt/home/index.page"]
+          "pages": [
+            "page/gt/home/index.page"
+          ]
         },
         "app-side": {
           "path": "app-side/index"
@@ -40,15 +42,20 @@
         }
       },
       "platforms": [
-        { "st": "r" },
-        { "st": "s" }
+        {
+          "st": "s"
+        }
       ],
       "designWidth": 480
     }
   },
   "i18n": {
-    "en-US": { "appName": "Voix Agent" },
-    "fr-FR": { "appName": "Voix Agent" }
+    "en-US": {
+      "appName": "Voix Agent"
+    },
+    "fr-FR": {
+      "appName": "Voix Agent"
+    }
   },
   "defaultLanguage": "en-US"
 }

@@ -66,6 +66,16 @@ Règles :
 - `reply` : texte brut, **≤ 140 caractères conseillés** (tronqué au-delà sur la montre).
 - Répondre en **moins de ~8 s** (limite d'environ 10 s des requêtes Zepp côté téléphone) ; au-delà, utiliser `accepted` + `poll_url`.
 
+## Interface montre (v1.1)
+
+- Plein écran (`setStatusBarVisible(false)`, écrans carrés), horloge discrète.
+- Orbe dont la couleur suit l'état (repos, enregistrement, envoi, attente, envoyé, échec),
+  halo qui respire (animation native `prop.ANIM` sur la transparence), barres de voix et spinner
+  animés par une boucle unique (~14 i/s).
+- Écran réponse dédié : police Inter embarquée, taille choisie par `fit.js` (table de largeurs
+  générée par `tools/gen_metrics.py`) pour remplir l'écran sans déborder.
+- Visuels générés par `tools/gen_assets.py` ; scénarios testés par `tools/harness` (modules Zepp simulés).
+
 ## Contraintes connues
 
 - Transfert BLE montre → téléphone : ~4 s pour 5 s d'audio (~9,7 Ko).

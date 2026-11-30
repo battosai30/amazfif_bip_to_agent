@@ -1,17 +1,18 @@
-// Voix Agent — page montre.
-// Modes (réglés dans l'app Zepp) : écran ou bouton physique, en maintien ou en bascule.
-// Le bouton physique est appris sur la montre (premier appui), pas choisi dans une liste.
+// Voix Agent — page montre (design « orbe »).
+// Plein écran : orbe lumineuse dont la couleur suit l'état, halo qui respire, barres de voix,
+// et écran de réponse dédié dont la taille de texte s'adapte à la longueur.
 import * as hmUI from "@zos/ui";
 import { getDeviceInfo } from "@zos/device";
 import { statSync, openSync, readSync, closeSync, O_RDONLY } from "@zos/fs";
 import { create, id, codec } from "@zos/media";
 import { queryPermission, requestPermission } from "@zos/app";
 import { localStorage } from "@zos/storage";
-import { Vibrator, VIBRATOR_SCENE_SHORT_STRONG, VIBRATOR_SCENE_NOTIFICATION } from "@zos/sensor";
+import { Vibrator, Time, VIBRATOR_SCENE_SHORT_STRONG, VIBRATOR_SCENE_NOTIFICATION } from "@zos/sensor";
 import { setPageBrightTime, resetPageBrightTime, pauseDropWristScreenOff, resetDropWristScreenOff } from "@zos/display";
-import { onKey, offKey, KEY_EVENT_CLICK, KEY_EVENT_PRESS, KEY_EVENT_RELEASE } from "@zos/interaction";
+import { onKey, offKey, KEY_BACK, KEY_EVENT_CLICK, KEY_EVENT_PRESS, KEY_EVENT_RELEASE } from "@zos/interaction";
 import { BasePage } from "@zeppos/zml/base-page";
 import { DEFAULTS } from "../../../shared/config";
+import { fitBlock, fitLine } from "./fit";
 
 const { width: W, height: H } = getDeviceInfo();
 const FILE = "voice.opus";
@@ -19,35 +20,47 @@ const CHUNK_BYTES = 3000; // multiple de 3 : base64 concaténable
 const MIN_MS = 600;
 const MIC_PERMISSION = "device:os.mic";
 
-// ---------- Mise en page (sous la barre système : nom de l'app + heure) ----------
-const TOP = Math.round(H * 0.15);
-const R = Math.round(Math.min(W, H) * 0.185); // rayon du bouton
+const FONT_MED = "fonts/Inter-Medium.ttf";
+const FONT_SEMI = "fonts/Inter-SemiBold.ttf";
+
+// ---------- Géométrie (pensée pour 432×514, centrée pour les autres écrans carrés) ----------
 const CX = Math.round(W / 2);
-const CY = TOP + R + Math.round(H * 0.045);
-const RING = R + 12; // anneau de progression
-const HALO = R + 16;
-const HALO_REC = R + 24;
-const STATUS_Y = CY + HALO_REC + 6;
-const HINT_Y = STATUS_Y + 46;
-const CARD_Y = HINT_Y + 38;
-const FOOTER_H = 30;
-const CARD_H = H - CARD_Y - FOOTER_H - 10;
+const CY = Math.round(H * 0.405);
+const ORB = 230;
+const GLOW = 400;
+const SPIN_R = 131;
+const BAR_W = 14;
+const BAR_GAP = 12;
+const BARS = 5;
+
+const Y_PRIMARY = CY + 128;
+const Y_TIMER = CY + 114;
+const Y_SECONDARY = Y_PRIMARY + 56;
+const Y_PILL = H - 70;
 
 const COL = {
-  accent: 0xfc6950,
-  accentHalo: 0x34180f,
-  rec: 0xff3b30,
-  recHalo: 0x4a1010,
-  busy: 0x3a3a3c,
-  busyHalo: 0x1c1c1e,
-  ok: 0x34c759,
-  okHalo: 0x12341c,
-  err: 0xff453a,
-  text: 0xffffff,
+  white: 0xffffff,
   muted: 0x8e8e93,
-  card: 0x1c1c1e,
+  soft: 0xd1d1d6,
+  pill: 0x1c1c1e,
+  green: 0x30d158,
+  amber: 0xffb340,
+  red: 0xff6961,
+  spinner: 0xa8d0ff,
 };
 
+// Apparence de l'orbe pour chaque état.
+const LOOK = {
+  idle: { img: "idle", icon: "mic", breathe: 2800 },
+  rec: { img: "rec", icon: null, bars: true, breathe: 900 },
+  send: { img: "send", icon: "mic", spinner: true },
+  think: { img: "think", icon: null, dots: true, breathe: 1800 },
+  done: { img: "done", icon: "check" },
+  err: { img: "err", icon: "alert" },
+};
+const ICONS = { mic: 84, check: 96, alert: 96 };
+
+// ---------- Utilitaires ----------
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 function toBase64(bytes) {
   let out = "";
@@ -93,22 +106,23 @@ function storeSet(key, val) {
     localStorage.setItem(key, val);
   } catch (e) {}
 }
-
-function loadCachedConfig() {
-  const base = Object.assign({}, DEFAULTS, { hasUrl: false });
+function storeJson(key) {
   try {
-    const raw = storeGet("cfg", "");
-    if (raw) return Object.assign(base, JSON.parse(raw));
-  } catch (e) {}
-  return base;
+    const raw = storeGet(key, "");
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
 }
 
-function fmtTime(ms) {
+function pad2(n) {
+  return n < 10 ? "0" + n : String(n);
+}
+function fmtTimer(ms) {
   const s = Math.floor(ms / 1000);
-  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  return Math.floor(s / 60) + ":" + pad2(s % 60);
 }
 
-const ui = {};
 let vibrator = null;
 function vibrate(mode) {
   try {
@@ -117,111 +131,204 @@ function vibrate(mode) {
   } catch (e) {}
 }
 
+let clock = null;
+function nowHHMM() {
+  try {
+    if (!clock) clock = new Time();
+    return pad2(clock.getHours()) + ":" + pad2(clock.getMinutes());
+  } catch (e) {
+    return "";
+  }
+}
+
+const ui = {};
+
+function text(opts) {
+  return hmUI.createWidget(
+    hmUI.widget.TEXT,
+    Object.assign(
+      {
+        color: COL.white,
+        align_h: hmUI.align.CENTER_H,
+        align_v: hmUI.align.CENTER_V,
+        text_style: hmUI.text_style.ELLIPSIS,
+        font: FONT_MED,
+        text: "",
+      },
+      opts
+    )
+  );
+}
+
+function show(widgets, visible) {
+  widgets.forEach((w) => w && w.setProperty(hmUI.prop.VISIBLE, !!visible));
+}
+
 Page(
   BasePage({
     state: {
       cfg: null,
       phase: "idle", // idle | recording | sending | waiting
+      look: null,
+      overlay: false,
+      pressing: false,
       learning: false,
       learnedKey: null,
+      keyHasPress: false,
+      ignoreKeysUntil: 0,
       recorder: null,
       t0: 0,
-      tick: null,
-      maxTimer: null,
-      anim: null,
-      animStep: 0,
+      lastDuration: 0,
+      timers: {},
+      loop: null,
+      loopMode: {},
+      spinAngle: -90,
+      progress: 0,
+      breathToken: 0,
+      breathAnim: null,
     },
 
     onInit() {
-      this.state.cfg = loadCachedConfig();
+      const cfg = storeJson("cfg");
+      this.state.cfg = Object.assign({}, DEFAULTS, { hasUrl: false, host: "" }, cfg || {});
       const k = storeGet("learnedKey", "");
       this.state.learnedKey = k === "" ? null : Number(k);
     },
 
+    // ======================= Construction =======================
+
     build() {
-      // Halo, anneau de progression, bouton, icône micro.
-      ui.halo = hmUI.createWidget(hmUI.widget.CIRCLE, { center_x: CX, center_y: CY, radius: HALO, color: COL.accentHalo });
-      ui.ring = hmUI.createWidget(hmUI.widget.ARC, {
-        x: CX - RING,
-        y: CY - RING,
-        w: RING * 2,
-        h: RING * 2,
+      try {
+        if (typeof hmUI.setStatusBarVisible === "function") hmUI.setStatusBarVisible(false);
+      } catch (e) {}
+
+      // --- Calque principal ---
+      ui.clock = text({ x: 0, y: 12, w: W, h: 36, text_size: 26, color: COL.muted, text: nowHHMM() });
+
+      ui.glow = hmUI.createWidget(hmUI.widget.IMG, {
+        x: CX - GLOW / 2,
+        y: CY - GLOW / 2,
+        w: GLOW,
+        h: GLOW,
+        src: "glow_idle.png",
+      });
+      ui.spinner = hmUI.createWidget(hmUI.widget.ARC, {
+        x: CX - SPIN_R,
+        y: CY - SPIN_R,
+        w: SPIN_R * 2,
+        h: SPIN_R * 2,
+        radius: SPIN_R,
         start_angle: -90,
         end_angle: -90,
-        color: COL.rec,
-        line_width: 8,
+        line_width: 6,
+        color: COL.spinner,
       });
-      ui.btn = hmUI.createWidget(hmUI.widget.CIRCLE, { center_x: CX, center_y: CY, radius: R, color: COL.accent });
-      ui.mic = hmUI.createWidget(hmUI.widget.IMG, { x: CX - 48, y: CY - 48, w: 96, h: 96, src: "mic.png" });
+      ui.orb = hmUI.createWidget(hmUI.widget.IMG, {
+        x: CX - ORB / 2,
+        y: CY - ORB / 2,
+        w: ORB,
+        h: ORB,
+        src: "orb_idle.png",
+      });
+      ui.icon = hmUI.createWidget(hmUI.widget.IMG, {
+        x: CX - ICONS.mic / 2,
+        y: CY - ICONS.mic / 2,
+        w: ICONS.mic,
+        h: ICONS.mic,
+        src: "mic.png",
+      });
+      ui.bars = [];
+      for (let i = 0; i < BARS; i++) {
+        ui.bars.push(
+          hmUI.createWidget(hmUI.widget.FILL_RECT, {
+            x: CX - (BARS * BAR_W + (BARS - 1) * BAR_GAP) / 2 + i * (BAR_W + BAR_GAP),
+            y: CY - 20,
+            w: BAR_W,
+            h: 40,
+            radius: BAR_W / 2,
+            color: COL.white,
+          })
+        );
+      }
+      ui.dots = [0, 1, 2].map((i) =>
+        hmUI.createWidget(hmUI.widget.CIRCLE, { center_x: CX - 32 + i * 32, center_y: CY, radius: 10, color: COL.white, alpha: 255 })
+      );
 
-      ui.status = hmUI.createWidget(hmUI.widget.TEXT, {
-        x: 0,
-        y: STATUS_Y,
-        w: W,
-        h: 46,
-        color: COL.text,
-        text_size: 34,
-        align_h: hmUI.align.CENTER_H,
-        align_v: hmUI.align.CENTER_V,
-        text: "Prêt",
-      });
-      ui.hint = hmUI.createWidget(hmUI.widget.TEXT, {
-        x: Math.round(W * 0.05),
-        y: HINT_Y,
-        w: Math.round(W * 0.9),
-        h: 34,
+      ui.primary = text({ x: 16, y: Y_PRIMARY, w: W - 32, h: 56, text_size: 32, font: FONT_SEMI });
+      ui.timer = text({ x: 0, y: Y_TIMER, w: W, h: 68, text_size: 56, font: FONT_SEMI });
+      ui.secondary = text({
+        x: 24,
+        y: Y_SECONDARY,
+        w: W - 48,
+        h: 58,
+        text_size: 23,
         color: COL.muted,
-        text_size: 22,
-        align_h: hmUI.align.CENTER_H,
-        align_v: hmUI.align.CENTER_V,
-        text: "",
+        align_v: hmUI.align.TOP,
+        text_style: hmUI.text_style.WRAP,
       });
 
-      ui.card = hmUI.createWidget(hmUI.widget.FILL_RECT, {
-        x: 20,
-        y: CARD_Y,
-        w: W - 40,
-        h: CARD_H,
-        radius: 20,
-        color: COL.card,
+      ui.lastPill = hmUI.createWidget(hmUI.widget.FILL_RECT, {
+        x: CX - 120,
+        y: Y_PILL + 6,
+        w: 240,
+        h: 50,
+        radius: 25,
+        color: COL.pill,
       });
-      ui.reply = hmUI.createWidget(hmUI.widget.TEXT, {
-        x: 38,
-        y: CARD_Y + 12,
-        w: W - 76,
-        h: CARD_H - 24,
-        color: COL.text,
-        text_size: 24,
+      ui.lastText = text({ x: CX - 120, y: Y_PILL + 6, w: 240, h: 50, text_size: 22, color: COL.soft, text: "Dernière réponse" });
+      ui.retryPill = hmUI.createWidget(hmUI.widget.IMG, { x: CX - 134, y: Y_PILL - 4, w: 268, h: 64, src: "pill_reply.png" });
+      ui.retryText = text({ x: CX - 134, y: Y_PILL - 4, w: 268, h: 64, text_size: 28, font: FONT_SEMI, text: "Réessayer" });
+
+      // --- Calque « réponse » (au-dessus de tout) ---
+      ui.rBg = hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: W, h: H, color: 0x000000 });
+      ui.rDot = hmUI.createWidget(hmUI.widget.CIRCLE, { center_x: 34, center_y: 40, radius: 7, color: COL.green });
+      ui.rTitle = text({ x: 50, y: 22, w: 220, h: 36, text_size: 26, font: FONT_SEMI, color: COL.green, align_h: hmUI.align.LEFT, text: "Réponse" });
+      ui.rTime = text({ x: W - 150, y: 22, w: 126, h: 36, text_size: 26, color: COL.muted, align_h: hmUI.align.RIGHT });
+      this.rBox = { x: 28, y: 76, w: W - 56, h: Y_PILL - 76 - 18 };
+      ui.rBody = text({
+        x: this.rBox.x,
+        y: this.rBox.y,
+        w: this.rBox.w,
+        h: this.rBox.h,
+        text_size: 40,
         align_h: hmUI.align.LEFT,
         align_v: hmUI.align.TOP,
         text_style: hmUI.text_style.WRAP,
-        text: "",
+        line_space: 6,
       });
+      ui.rPill = hmUI.createWidget(hmUI.widget.IMG, { x: CX - 134, y: Y_PILL - 4, w: 268, h: 64, src: "pill_reply.png" });
+      ui.rMic = hmUI.createWidget(hmUI.widget.IMG, { x: CX - 78, y: Y_PILL + 13, w: 30, h: 30, src: "mic_s.png" });
+      ui.rPillText = text({ x: CX - 40, y: Y_PILL - 4, w: 170, h: 64, text_size: 28, font: FONT_SEMI, align_h: hmUI.align.LEFT, text: "Répondre" });
+      this.overlayWidgets = [ui.rBg, ui.rDot, ui.rTitle, ui.rTime, ui.rBody, ui.rPill, ui.rMic, ui.rPillText];
 
-      ui.footer = hmUI.createWidget(hmUI.widget.TEXT, {
-        x: 0,
-        y: H - FOOTER_H - 4,
-        w: W,
-        h: FOOTER_H,
-        color: COL.accent,
-        text_size: 20,
-        align_h: hmUI.align.CENTER_H,
-        align_v: hmUI.align.CENTER_V,
-        text: "",
+      // --- Interactions ---
+      const orbTargets = [ui.glow, ui.orb, ui.icon, ui.spinner].concat(ui.bars, ui.dots);
+      orbTargets.forEach((w) => {
+        w.addEventListener(hmUI.event.CLICK_DOWN, () => this.onPressDown());
+        w.addEventListener(hmUI.event.CLICK_UP, () => this.onPressUp());
       });
+      ui.glow.addEventListener(hmUI.event.MOVE_OUT, () => this.onPressCancel());
 
-      // Appui / relâchement sur tous les éléments du bouton.
-      [ui.halo, ui.btn, ui.mic, ui.ring].forEach((w) => {
-        w.addEventListener(hmUI.event.CLICK_DOWN, () => this.onScreenDown());
-        w.addEventListener(hmUI.event.CLICK_UP, () => this.onScreenUp());
+      [ui.lastPill, ui.lastText].forEach((w) => w.addEventListener(hmUI.event.CLICK_UP, () => this.openLastReply()));
+      [ui.retryPill, ui.retryText].forEach((w) => w.addEventListener(hmUI.event.CLICK_UP, () => this.retry()));
+      ui.secondary.addEventListener(hmUI.event.CLICK_UP, () => this.onSecondaryTap());
+
+      ui.rBg.addEventListener(hmUI.event.CLICK_UP, () => this.closeOverlay());
+      ui.rBody.addEventListener(hmUI.event.CLICK_UP, () => this.closeOverlay());
+      [ui.rPill, ui.rMic, ui.rPillText].forEach((w) => {
+        w.addEventListener(hmUI.event.CLICK_DOWN, () => this.onReplyPillDown());
+        w.addEventListener(hmUI.event.CLICK_UP, () => this.onReplyPillUp());
       });
-      ui.footer.addEventListener(hmUI.event.CLICK_UP, () => this.startLearning());
 
       onKey({ callback: (key, ev) => this.onPhysicalKey(key, ev) });
+      try {
+        clock = clock || new Time();
+        clock.onPerMinute(() => ui.clock.setProperty(hmUI.prop.TEXT, nowHHMM()));
+      } catch (e) {}
 
       setPageBrightTime({ brightTime: 120000 });
-      this.setReply("");
-      this.applyConfig(this.state.cfg);
+      show(this.overlayWidgets, false);
+      this.goIdle();
       this.refreshConfig();
     },
 
@@ -229,8 +336,12 @@ Page(
       try {
         offKey();
       } catch (e) {}
-      this.clearTimers();
-      this.stopAnim();
+      try {
+        clock && clock.offPerMinute && clock.offPerMinute();
+      } catch (e) {}
+      Object.keys(this.state.timers).forEach((k) => this.clearTimer(k));
+      this.stopLoop();
+      this.stopBreath();
       if (this.state.recorder) {
         try {
           this.state.recorder.stop();
@@ -240,71 +351,194 @@ Page(
       resetDropWristScreenOff();
     },
 
-    // ---------- Affichage ----------
+    // ======================= Minuteries & animations =======================
 
-    paint(main, halo, haloRadius) {
-      ui.btn.setProperty(hmUI.prop.MORE, { color: main });
-      ui.halo.setProperty(hmUI.prop.MORE, { color: halo, radius: haloRadius || HALO });
+    setTimer(name, fn, ms) {
+      this.clearTimer(name);
+      this.state.timers[name] = setTimeout(() => {
+        delete this.state.timers[name];
+        fn();
+      }, ms);
     },
 
-    setRing(progress) {
-      const end = -90 + Math.round(360 * Math.max(0, Math.min(1, progress)));
-      ui.ring.setProperty(hmUI.prop.MORE, { start_angle: -90, end_angle: end });
+    clearTimer(name) {
+      const t = this.state.timers[name];
+      if (t) clearTimeout(t);
+      delete this.state.timers[name];
     },
 
-    setStatus(text, color) {
-      ui.status.setProperty(hmUI.prop.TEXT, text);
-      ui.status.setProperty(hmUI.prop.COLOR, color || COL.text);
+    // Boucle unique (~14 i/s) pour les barres, les points et le spinner.
+    startLoop() {
+      if (this.state.loop) return;
+      this.state.loop = setInterval(() => this.frame(), 70);
     },
 
-    setHint(text) {
-      ui.hint.setProperty(hmUI.prop.TEXT, text || "");
+    stopLoop() {
+      if (this.state.loop) clearInterval(this.state.loop);
+      this.state.loop = null;
     },
 
-    setReply(text) {
-      const show = !!text;
-      ui.card.setProperty(hmUI.prop.VISIBLE, show);
-      ui.reply.setProperty(hmUI.prop.VISIBLE, show);
-      ui.reply.setProperty(hmUI.prop.TEXT, text || "");
+    frame() {
+      const m = this.state.loopMode;
+      const t = Date.now() / 1000;
+      if (m.bars) {
+        for (let i = 0; i < BARS; i++) {
+          const a = Math.abs(Math.sin(t * (5.1 + i * 1.7) + i * 1.3));
+          const b = Math.abs(Math.sin(t * (2.3 + i * 0.9) + i * 2.1));
+          const env = i === 2 ? 1 : i === 1 || i === 3 ? 0.85 : 0.62;
+          const h = Math.round(26 + 78 * env * (0.55 * a + 0.45 * b));
+          ui.bars[i].setProperty(hmUI.prop.MORE, { y: CY - Math.round(h / 2), h });
+        }
+      }
+      if (m.dots) {
+        for (let i = 0; i < 3; i++) {
+          const v = Math.max(0, Math.sin(t * 5 - i * 0.9));
+          ui.dots[i].setProperty(hmUI.prop.MORE, { alpha: Math.round(70 + 185 * v) });
+        }
+      }
+      if (m.spin) {
+        this.state.spinAngle = (this.state.spinAngle + 21) % 360;
+        const a = this.state.spinAngle;
+        ui.spinner.setProperty(hmUI.prop.MORE, { start_angle: a, end_angle: a + 100 });
+      }
     },
 
-    setFooter() {
-      const c = this.state.cfg;
-      ui.footer.setProperty(hmUI.prop.TEXT, c.trigger === "key" && !this.state.learning ? "Changer de bouton" : "");
+    // Respiration du halo : animation native de transparence, aller-retour.
+    breathe(period) {
+      this.stopBreath();
+      if (!period) return;
+      const token = this.state.breathToken;
+      const half = (from, to) => {
+        if (token !== this.state.breathToken) return;
+        try {
+          this.state.breathAnim = ui.glow.setProperty(hmUI.prop.ANIM, {
+            anim_steps: [
+              { anim_rate: "easeinout", anim_duration: Math.round(period / 2), anim_from: from, anim_to: to, anim_prop: hmUI.prop.ALPHA },
+            ],
+            anim_fps: 20,
+            anim_complete_func: () => half(to, from),
+          });
+        } catch (e) {}
+      };
+      half(255, 120);
     },
 
-    idleHint() {
+    stopBreath() {
+      this.state.breathToken++;
+      const id = this.state.breathAnim;
+      this.state.breathAnim = null;
+      if (id != null) {
+        try {
+          ui.glow.setProperty(hmUI.prop.ANIM_STATUS, { anim_id: id, anim_status: hmUI.anim_status.STOP });
+        } catch (e) {}
+      }
+      try {
+        ui.glow.setProperty(hmUI.prop.MORE, { alpha: 255 });
+      } catch (e) {}
+    },
+
+    // ======================= Apparence =======================
+
+    setLook(name) {
+      const look = LOOK[name];
+      if (this.state.look !== name) {
+        this.state.look = name;
+        ui.glow.setProperty(hmUI.prop.MORE, { src: "glow_" + look.img + ".png" });
+        ui.orb.setProperty(hmUI.prop.MORE, { src: "orb_" + look.img + ".png" });
+        this.breathe(look.breathe);
+      }
+      if (look.icon) {
+        const s = ICONS[look.icon];
+        ui.icon.setProperty(hmUI.prop.MORE, { x: CX - s / 2, y: CY - s / 2, w: s, h: s, src: look.icon + ".png" });
+      }
+      show([ui.icon], !!look.icon);
+      show(ui.bars, !!look.bars);
+      show(ui.dots, !!look.dots);
+      show([ui.spinner], !!look.spinner);
+      this.state.loopMode = { bars: !!look.bars, dots: !!look.dots, spin: false };
+      if (look.spinner) this.setProgress(0);
+      if (look.bars || look.dots) this.startLoop();
+      else this.stopLoop();
+    },
+
+    // Spinner en mode « progression » (0..1).
+    setProgress(p) {
+      this.state.loopMode.spin = false;
+      const end = -90 + Math.round(360 * Math.max(0, Math.min(1, p)));
+      ui.spinner.setProperty(hmUI.prop.MORE, { start_angle: -90, end_angle: Math.max(end, -89) });
+    },
+
+    // Spinner en mode « rotation » (attente).
+    spin() {
+      this.state.loopMode.spin = true;
+      this.startLoop();
+    },
+
+    setPrimary(str, color) {
+      show([ui.timer], false);
+      show([ui.primary], true);
+      const size = fitLine(str, W - 32, [36, 34, 32, 30, 28, 26], "semibold");
+      ui.primary.setProperty(hmUI.prop.MORE, { text: str, text_size: size, color: color || COL.white });
+    },
+
+    setTimerText(str) {
+      show([ui.primary], false);
+      show([ui.timer], true);
+      ui.timer.setProperty(hmUI.prop.TEXT, str);
+    },
+
+    setSecondary(str, color) {
+      ui.secondary.setProperty(hmUI.prop.MORE, { text: str || "", color: color || COL.muted });
+    },
+
+    setPills(which) {
+      show([ui.lastPill, ui.lastText], which === "last");
+      show([ui.retryPill, ui.retryText], which === "retry");
+    },
+
+    // ======================= États =======================
+
+    idlePrimary() {
       const c = this.state.cfg;
       const hold = c.mode === "hold";
-      if (c.trigger === "key") {
-        if (this.state.learnedKey == null) return "Appuie sur le bouton à utiliser";
-        return hold ? "Maintiens le bouton pour parler" : "Appuie sur le bouton pour parler";
-      }
+      if (c.trigger === "key") return hold ? "Maintiens le bouton" : "Appuie sur le bouton";
       return hold ? "Maintiens pour parler" : "Touche pour parler";
     },
 
-    showIdle(keepStatus) {
-      this.stopAnim();
-      this.paint(COL.accent, COL.accentHalo);
-      this.setRing(0);
-      if (!keepStatus) this.setStatus("Prêt");
-      this.setHint(this.idleHint());
-      this.setFooter();
-      if (!this.state.cfg.hasUrl) this.setReply("Configure la destination :\napp Zepp › Voix Agent › Réglages");
+    idleSecondary() {
+      const c = this.state.cfg;
+      if (!c.hasUrl) return ["Destination à configurer dans l'app Zepp", COL.amber];
+      if (c.trigger === "key") return ["Changer de bouton", COL.soft];
+      return [c.host || "", COL.muted];
     },
 
-    startAnim(fn, period) {
-      this.stopAnim();
-      this.state.animStep = 0;
-      this.state.anim = setInterval(() => fn(this.state.animStep++), period);
+    goIdle(primaryOverride, primaryColor) {
+      const s = this.state;
+      s.phase = "idle";
+      this.clearTimer("flash");
+      this.setLook("idle");
+      if (s.cfg.trigger === "key" && s.learnedKey == null) s.learning = true;
+      if (s.learning) {
+        this.setPrimary("Quel bouton ?", COL.white);
+        this.setSecondary("Appuie sur le bouton de la montre à utiliser", COL.soft);
+        this.setPills(null);
+        return;
+      }
+      this.setPrimary(primaryOverride || this.idlePrimary(), primaryColor);
+      const [sec, col] = this.idleSecondary();
+      this.setSecondary(sec, col);
+      this.setPills(storeJson("lastReply") ? "last" : null);
     },
 
-    stopAnim() {
-      if (this.state.anim) clearInterval(this.state.anim);
-      this.state.anim = null;
+    // Message bref puis retour au repos.
+    flash(primary, color, ms) {
+      this.goIdle(primary, color);
+      this.setTimer("flash", () => {
+        if (this.state.phase === "idle" && !this.state.overlay) this.goIdle();
+      }, ms || 1500);
     },
 
-    // ---------- Configuration ----------
+    // ======================= Configuration =======================
 
     refreshConfig() {
       this.request({ method: "config.get", params: {} }, { timeout: 5000 })
@@ -314,11 +548,10 @@ Page(
 
     applyConfig(cfg, save) {
       if (!cfg) return;
-      this.state.cfg = Object.assign({}, DEFAULTS, cfg);
+      this.state.cfg = Object.assign({}, DEFAULTS, { hasUrl: false, host: "" }, cfg);
       if (save) storeSet("cfg", JSON.stringify(this.state.cfg));
-      if (this.state.cfg.trigger === "key" && this.state.learnedKey == null) this.state.learning = true;
-      if (this.state.phase === "idle") this.showIdle(this.state.learning);
-      if (this.state.learning) this.showLearning();
+      if (this.state.cfg.trigger !== "key") this.state.learning = false;
+      if (this.state.phase === "idle" && this.state.look !== "done" && this.state.look !== "err") this.goIdle();
     },
 
     onCall(data) {
@@ -327,54 +560,87 @@ Page(
       if (data.method === "reply" && this.state.phase === "waiting") this.showResult(data.params);
     },
 
-    // ---------- Apprentissage du bouton physique ----------
+    // ======================= Entrées =======================
 
-    startLearning() {
-      if (this.state.cfg.trigger !== "key" || this.state.phase !== "idle") return;
-      this.state.learning = true;
-      this.showLearning();
-    },
-
-    showLearning() {
-      this.setStatus("Quel bouton ?", COL.accent);
-      this.setHint("Appuie sur le bouton à utiliser");
-      this.setFooter();
-    },
-
-    // ---------- Entrées ----------
-
-    onScreenDown() {
+    onPressDown() {
+      if (this.state.overlay) return;
+      this.state.pressing = true;
       if (this.state.cfg.mode === "hold") this.start();
     },
 
-    onScreenUp() {
+    onPressUp() {
+      if (!this.state.pressing) return;
+      this.state.pressing = false;
       if (this.state.cfg.mode === "hold") this.stop();
       else this.toggle();
     },
 
+    // Doigt sorti de la zone : en maintien on envoie, en bascule on annule le tap.
+    onPressCancel() {
+      if (!this.state.pressing) return;
+      this.state.pressing = false;
+      if (this.state.cfg.mode === "hold") this.stop();
+    },
+
+    onReplyPillDown() {
+      this.state.pressing = true;
+      if (this.state.cfg.mode === "hold") {
+        // On reste sur l'écran réponse pendant l'appui : la pastille affiche l'enregistrement.
+        this.start();
+      }
+    },
+
+    onReplyPillUp() {
+      if (!this.state.pressing) return;
+      this.state.pressing = false;
+      if (this.state.cfg.mode === "hold") {
+        this.closeOverlay(true);
+        this.stop();
+      } else {
+        this.closeOverlay(true);
+        this.start();
+      }
+    },
+
+    onSecondaryTap() {
+      const s = this.state;
+      if (s.phase !== "idle" || s.cfg.trigger !== "key" || s.learning) return;
+      s.learning = true;
+      this.goIdle();
+    },
+
     onPhysicalKey(key, ev) {
       const s = this.state;
-      if (s.cfg.trigger !== "key") return false;
+      if (Date.now() < s.ignoreKeysUntil && key === s.learnedKey) return true;
 
-      if (s.learning) {
-        if (ev !== KEY_EVENT_RELEASE) return true; // on attend la fin de l'appui
+      if (s.cfg.trigger === "key" && s.learning) {
         s.learning = false;
         s.learnedKey = key;
+        s.keyHasPress = ev === KEY_EVENT_PRESS;
+        s.ignoreKeysUntil = Date.now() + 900; // ignore la fin de cet appui
         storeSet("learnedKey", String(key));
         vibrate(VIBRATOR_SCENE_SHORT_STRONG);
-        this.showIdle(true);
-        this.setStatus("Bouton enregistré", COL.ok);
+        this.flash("Bouton enregistré", COL.green, 1500);
         return true;
       }
 
-      if (key !== s.learnedKey) return false;
-      if (s.cfg.mode === "hold") {
-        if (ev === KEY_EVENT_PRESS) this.start();
-        if (ev === KEY_EVENT_RELEASE) this.stop();
-      } else if (ev === KEY_EVENT_CLICK) {
-        this.toggle();
+      if (s.cfg.trigger === "key" && key === s.learnedKey) {
+        if (ev === KEY_EVENT_PRESS) s.keyHasPress = true;
+        if (s.overlay) this.closeOverlay(true);
+        if (s.cfg.mode === "hold" && s.keyHasPress) {
+          if (ev === KEY_EVENT_PRESS) this.start();
+          if (ev === KEY_EVENT_RELEASE) this.stop();
+        } else if (ev === KEY_EVENT_CLICK) {
+          this.toggle();
+        }
+        return true;
       }
-      return true;
+
+      if (key === KEY_BACK && s.overlay) {
+        if (ev === KEY_EVENT_CLICK || ev === KEY_EVENT_RELEASE) this.closeOverlay();
+        return true;
+      }
+      return false;
     },
 
     toggle() {
@@ -382,7 +648,7 @@ Page(
       else this.start();
     },
 
-    // ---------- Enregistrement ----------
+    // ======================= Enregistrement =======================
 
     start() {
       const s = this.state;
@@ -401,7 +667,7 @@ Page(
           permissions: [MIC_PERMISSION],
           callback: (res) => {
             if (res && res[0] === 2) onGranted();
-            else this.setReply("Micro refusé");
+            else this.showError("Micro refusé", "Autorise le micro pour Voix Agent.");
           },
         });
         if (r === 1 || r === 2) onGranted();
@@ -417,76 +683,78 @@ Page(
         rec.setFormat(codec.OPUS, { target_file: "data://" + FILE });
         rec.start();
       } catch (e) {
-        this.setReply("Échec micro : " + e);
+        this.showError("Micro indisponible", String(e));
         return;
       }
       const s = this.state;
       s.recorder = rec;
       s.phase = "recording";
       s.t0 = Date.now();
+      this.clearTimer("flash");
       vibrate(VIBRATOR_SCENE_SHORT_STRONG);
       pauseDropWristScreenOff({ duration: 0 });
 
-      this.setReply("");
-      this.setFooter();
-      this.paint(COL.rec, COL.recHalo, HALO_REC);
-      this.setHint(s.cfg.mode === "hold" ? "Relâche pour envoyer" : "Touche pour envoyer");
+      this.setLook("rec");
+      this.setPills(null);
+      this.setSecondary(s.cfg.mode === "hold" ? "Relâche pour envoyer" : "Touche pour envoyer", COL.soft);
       const maxMs = parseInt(s.cfg.maxSec, 10) * 1000;
-      const update = () => {
-        const el = Date.now() - s.t0;
-        this.setStatus(fmtTime(el), COL.text);
-        this.setRing(el / maxMs);
+      const tick = () => {
+        if (s.phase !== "recording") return;
+        const label = fmtTimer(Date.now() - s.t0);
+        this.setTimerText(label);
+        if (s.overlay) ui.rPillText.setProperty(hmUI.prop.TEXT, "• " + label);
+        this.setTimer("tick", tick, 250);
       };
-      update();
-      s.tick = setInterval(update, 250);
-      // Halo qui « respire » pendant l'enregistrement.
-      this.startAnim((i) => ui.halo.setProperty(hmUI.prop.MORE, { radius: i % 2 ? HALO_REC : HALO_REC - 6 }), 500);
-      s.maxTimer = setTimeout(() => this.stop(), maxMs);
-    },
-
-    clearTimers() {
-      const s = this.state;
-      if (s.tick) clearInterval(s.tick);
-      if (s.maxTimer) clearTimeout(s.maxTimer);
-      s.tick = null;
-      s.maxTimer = null;
+      tick();
+      this.setTimer("max", () => this.stop(), maxMs);
     },
 
     stop() {
       const s = this.state;
       if (s.phase !== "recording") return;
-      this.clearTimers();
-      this.stopAnim();
+      this.clearTimer("tick");
+      this.clearTimer("max");
       try {
         s.recorder.stop();
       } catch (e) {}
       s.recorder = null;
       resetDropWristScreenOff();
       vibrate(VIBRATOR_SCENE_SHORT_STRONG);
+      if (s.overlay) this.closeOverlay(true);
 
       const durationMs = Date.now() - s.t0;
       if (durationMs < MIN_MS) {
-        s.phase = "idle";
-        this.showIdle();
-        this.setStatus("Trop court", COL.muted);
+        this.flash("Trop court", COL.muted, 1200);
         return;
       }
-      s.phase = "sending";
-      this.setRing(0);
-      this.paint(COL.busy, COL.busyHalo);
-      this.setStatus("Envoi…");
-      this.setHint("");
-      setTimeout(() => this.send(durationMs), 600);
+      s.lastDuration = durationMs;
+      this.setTimer("send", () => this.send(durationMs), 500);
+      this.beginSending();
     },
 
-    // ---------- Envoi ----------
+    beginSending() {
+      this.state.phase = "sending";
+      this.setLook("send");
+      this.setPills(null);
+      this.setPrimary("Envoi…");
+      this.setSecondary("0 %", COL.muted);
+    },
+
+    retry() {
+      const s = this.state;
+      if (s.phase !== "idle" || !s.lastDuration) return;
+      this.beginSending();
+      this.send(s.lastDuration);
+    },
+
+    // ======================= Envoi =======================
 
     async send(durationMs) {
       let bytes;
       try {
         bytes = readAudio();
       } catch (e) {
-        return this.showResult({ state: "error", reply: "Lecture audio : " + e });
+        return this.showResult({ state: "error", reply: "Lecture audio impossible" });
       }
       const sid = Date.now() + "-" + Math.floor(Math.random() * 1e4);
       const total = Math.ceil(bytes.length / CHUNK_BYTES);
@@ -504,17 +772,16 @@ Page(
             { timeout: 8000 }
           );
           const p = (i + 1) / total;
-          this.setStatus("Envoi " + Math.round(p * 100) + " %");
-          this.setRing(p);
-          ui.ring.setProperty(hmUI.prop.MORE, { color: COL.accent });
+          this.setProgress(p);
+          this.setSecondary(Math.round(p * 100) + " %", COL.muted);
         }
-        this.setStatus("Transmis à l'agent");
+        this.setPrimary("Transmission…");
+        this.setSecondary(this.state.cfg.host || "", COL.muted);
+        this.spin();
         const res = await this.request({ method: "audio.end", params: { id: sid } }, { timeout: 15000 });
         this.showResult(res);
       } catch (e) {
-        this.showResult({ state: "error", reply: "Téléphone injoignable" });
-      } finally {
-        ui.ring.setProperty(hmUI.prop.MORE, { color: COL.rec });
+        this.showResult({ state: "error", reply: "Téléphone injoignable. Ouvre l'app Zepp et réessaie." });
       }
     },
 
@@ -523,29 +790,80 @@ Page(
       res = res || { state: "error", reply: "Réponse vide" };
       if (res.state === "pending") {
         s.phase = "waiting";
-        this.paint(COL.accent, COL.accentHalo);
-        this.setRing(0);
-        this.setHint(this.idleHint());
-        this.setReply("");
-        this.startAnim((i) => this.setStatus("L'agent réfléchit" + ".".repeat((i % 3) + 1), COL.muted), 500);
+        this.setLook("think");
+        this.setPills(null);
+        this.setPrimary("L'agent réfléchit…");
+        this.setSecondary(s.cfg.host || "", COL.muted);
         return;
       }
-      s.phase = "idle";
-      this.showIdle(true);
       if (res.state === "done") {
-        this.paint(COL.accent, COL.okHalo);
-        this.setStatus("Réponse", COL.ok);
-        this.setReply(res.reply || "✓");
+        const reply = { text: res.reply || "C'est fait.", time: nowHHMM() };
+        storeSet("lastReply", JSON.stringify(reply));
+        this.goIdle();
+        this.openOverlay(reply);
         vibrate(VIBRATOR_SCENE_NOTIFICATION);
-      } else if (res.state === "sent") {
-        this.paint(COL.accent, COL.okHalo);
-        this.setStatus("Envoyé ✓", COL.ok);
-        vibrate(VIBRATOR_SCENE_SHORT_STRONG);
-      } else {
-        this.setStatus("Échec", COL.err);
-        this.setReply(res.reply || "Erreur");
-        vibrate(VIBRATOR_SCENE_NOTIFICATION);
+        return;
       }
+      if (res.state === "sent") {
+        s.phase = "idle";
+        this.setLook("done");
+        this.setPills(null);
+        this.setPrimary("Envoyé");
+        this.setSecondary(s.cfg.host || "", COL.muted);
+        vibrate(VIBRATOR_SCENE_SHORT_STRONG);
+        this.setTimer("flash", () => {
+          if (this.state.phase === "idle" && this.state.look === "done") this.goIdle();
+        }, 2500);
+        return;
+      }
+      this.showError("Échec de l'envoi", res.reply || "Erreur inconnue");
+    },
+
+    showError(title, detail) {
+      const s = this.state;
+      s.phase = "idle";
+      this.setLook("err");
+      this.setPrimary(title);
+      this.setSecondary(detail, COL.soft);
+      this.setPills(s.lastDuration ? "retry" : null);
+      vibrate(VIBRATOR_SCENE_NOTIFICATION);
+    },
+
+    // ======================= Écran réponse =======================
+
+    openOverlay(reply) {
+      const s = this.state;
+      s.overlay = true;
+      const b = this.rBox;
+      const size = fitBlock(reply.text, b.w, b.h, [52, 48, 44, 40, 37, 34, 31, 28], "medium", 6);
+      ui.rTime.setProperty(hmUI.prop.TEXT, reply.time || "");
+      ui.rPillText.setProperty(hmUI.prop.TEXT, "Répondre");
+      ui.rBody.setProperty(hmUI.prop.MORE, { text: reply.text, text_size: size });
+      show(this.overlayWidgets, true);
+      // Apparition douce : fondu + léger glissement vers le haut.
+      try {
+        ui.rBody.setProperty(hmUI.prop.ANIM, {
+          anim_steps: [
+            { anim_rate: "easeout", anim_duration: 380, anim_from: 0, anim_to: 255, anim_prop: hmUI.prop.ALPHA },
+            { anim_rate: "easeout", anim_duration: 380, anim_from: b.y + 26, anim_to: b.y, anim_prop: hmUI.prop.Y },
+          ],
+          anim_fps: 25,
+        });
+      } catch (e) {}
+    },
+
+    closeOverlay(keepPhase) {
+      if (!this.state.overlay) return;
+      this.state.overlay = false;
+      show(this.overlayWidgets, false);
+      if (!keepPhase && this.state.phase === "idle") this.goIdle();
+    },
+
+    openLastReply() {
+      const s = this.state;
+      if (s.phase !== "idle" || s.overlay) return;
+      const last = storeJson("lastReply");
+      if (last) this.openOverlay(last);
     },
   })
 );
