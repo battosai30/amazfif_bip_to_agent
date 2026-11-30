@@ -20,9 +20,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "app", "assets", "gt.s")
 TAU = 2 * math.pi
 
-FRAME = 224  # côté d'une image d'orbe
-R0 = 100  # rayon de l'orbe dans l'image
-GLOW = 360  # côté d'un halo
+# L'outil Zepp réduit les images de designWidth (480) à la largeur de l'écran (432), soit x0,9.
+# Les visuels sont donc dessinés 10/9 plus grands, en multiples de 10, pour tomber pile après réduction :
+#   orbe 260 -> 234 px, halo 400 -> 360, micro 80 -> 72, coche/alerte 100 -> 90, pastille 300x70 -> 270x63.
+FRAME = 260  # côté d'une image d'orbe (avant réduction)
+R0 = 116  # rayon de l'orbe dans l'image (~104 px sur la montre)
+GLOW = 400  # côté d'un halo (avant réduction)
 SS = 2  # suréchantillonnage
 
 # Animations : nombre d'images par boucle. Fréquences temporelles entières -> boucle parfaite.
@@ -261,13 +264,14 @@ def main():
     for name, (c, spread, peak) in GLOWS.items():
         save(glow(c, spread, peak), "glow_%s.png" % name)
 
-    save(icon(76, draw_mic), "mic.png")
+    save(icon(80, draw_mic), "mic.png")
     save(icon(30, draw_mic, shadow=False), "mic_s.png")
-    save(icon(88, draw_check), "check.png")
-    save(icon(88, draw_alert), "alert.png")
-    save(quantize256(pill(268, 64, (255, 128, 88), (232, 48, 112)), edge_colors=12), "pill_reply.png")
+    save(icon(100, draw_check), "check.png")
+    save(icon(100, draw_alert), "alert.png")
+    save(quantize256(pill(300, 70, (255, 128, 88), (232, 48, 112)), edge_colors=12), "pill_reply.png")
 
-    ico = render(PAL["idle"], 0.1, size=248, radius=118, edges=False)  # icône d'app
+    # Icône d'app : l'outil Zepp ne la redimensionne pas -> taille finale directe.
+    ico = render(PAL["idle"], 0.1, size=248, radius=118, edges=False)
     m = icon(150, draw_mic)
     ico.alpha_composite(m, ((248 - 150) // 2, (248 - 150) // 2))
     save(quantize256(ico), "icon.png")

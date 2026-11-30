@@ -1,0 +1,63 @@
+msgid "s_title"
+msgstr "Agente de voz"
+
+msgid "s_sync"
+msgstr "Los cambios se envían al reloj automáticamente."
+
+msgid "s_trigger"
+msgstr "Para hablar, uso…"
+
+msgid "s_screen"
+msgstr "La pantalla"
+
+msgid "s_key"
+msgstr "Un botón del reloj"
+
+msgid "s_key_hint"
+msgstr "La primera vez, el reloj te pide pulsar el botón que quieres usar."
+
+msgid "s_relearn"
+msgstr "Elegir otro botón"
+
+msgid "s_relearn_hint"
+msgstr "El reloj mostrará «¿Qué botón?»: pulsa el que quieras."
+
+msgid "s_mode"
+msgstr "¿Cómo?"
+
+msgid "s_hold"
+msgstr "Mantener pulsado"
+
+msgid "s_toggle"
+msgstr "Toca para empezar y para parar"
+
+msgid "s_max"
+msgstr "Duración máxima"
+
+msgid "s_max_hint"
+msgstr "En segundos, de 3 a 120. Ahora: %s s"
+
+msgid "s_seconds"
+msgstr "Segundos"
+
+msgid "s_dest"
+msgstr "Destino"
+
+msgid "s_dest_hint"
+msgstr "Webhook que recibe el audio, lo transcribe y responde (contrato v1)."
+
+msgid "s_url"
+msgstr "URL del webhook"
+
+msgid "s_auth"
+msgstr "Autenticación"
+
+msgid "s_auth_hint"
+msgstr "Opcional: cabecera HTTP añadida a cada envío."
+
+msgid "s_auth_name"
+msgstr "Nombre (p. ej. Authorization)"
+
+msgid "s_auth_value"
+msgstr "Valor (p. ej. Bearer xxx)"
+

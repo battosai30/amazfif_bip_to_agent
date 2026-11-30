@@ -1,4 +1,5 @@
-// Page Réglages (affichée dans l'app Zepp, sur le téléphone).
+// Page Réglages (affichée dans l'app Zepp, sur le téléphone). Textes : setting/i18n/*.po
+import { gettext } from "i18n";
 import { DEFAULTS, normalize } from "../shared/config";
 
 const C = {
@@ -14,6 +15,10 @@ function title(text, sub) {
   const parts = [View({ style: { fontSize: "16px", fontWeight: "bold", color: C.text } }, [Text({}, [text])])];
   if (sub) parts.push(View({ style: { marginTop: "2px", fontSize: "12px", color: C.muted } }, [Text({}, [sub])]));
   return View({ style: { marginBottom: "6px" } }, parts);
+}
+
+function hint(text) {
+  return View({ style: { fontSize: "12px", color: C.muted, marginTop: "2px" } }, [Text({}, [text])]);
 }
 
 function card(children) {
@@ -75,50 +80,54 @@ AppSettingsPage({
       url: this.getVal("url"),
     });
 
-    return View({ style: { padding: "16px", background: C.bg } }, [
-      View({ style: { fontSize: "22px", fontWeight: "bold", color: C.text, marginBottom: "4px" } }, [Text({}, ["Voix Agent"])]),
-      View({ style: { fontSize: "12px", color: C.muted, marginBottom: "16px" } }, [
-        Text({}, ["Les changements sont envoyés à la montre automatiquement."]),
+    const triggerCard = [
+      title(gettext("s_trigger")),
+      this.choice("trigger", [
+        ["screen", gettext("s_screen")],
+        ["key", gettext("s_key")],
       ]),
+    ];
+    if (cfg.trigger === "key") {
+      triggerCard.push(
+        hint(gettext("s_key_hint")),
+        View({ style: { marginTop: "10px" } }, [
+          Button({
+            label: gettext("s_relearn"),
+            style: { fontSize: "14px", borderRadius: "18px", background: C.chip, color: C.text },
+            // Valeur toujours différente -> la montre reçoit la demande à chaque appui.
+            onClick: () => this.setVal("relearn", Date.now()),
+          }),
+        ]),
+        hint(gettext("s_relearn_hint"))
+      );
+    }
 
-      card(
-        [
-          title("Pour parler, j'utilise…"),
-          this.choice("trigger", [
-            ["screen", "L'écran"],
-            ["key", "Un bouton de la montre"],
-          ]),
-        ].concat(
-          cfg.trigger === "key"
-            ? [
-                View({ style: { fontSize: "12px", color: C.muted, marginTop: "2px" } }, [
-                  Text({}, ["Sur la montre, appuie une fois sur le bouton à utiliser : il est mémorisé. « Changer de bouton » en bas de l'écran pour recommencer."]),
-                ]),
-              ]
-            : []
-        )
-      ),
+    return View({ style: { padding: "16px", background: C.bg } }, [
+      View({ style: { fontSize: "22px", fontWeight: "bold", color: C.text, marginBottom: "4px" } }, [Text({}, [gettext("s_title")])]),
+      View({ style: { fontSize: "12px", color: C.muted, marginBottom: "16px" } }, [Text({}, [gettext("s_sync")])]),
+
+      card(triggerCard),
 
       card([
-        title("Comment ?"),
+        title(gettext("s_mode")),
         this.choice("mode", [
-          ["hold", "Je reste appuyé"],
-          ["toggle", "1 appui démarre, 1 appui arrête"],
+          ["hold", gettext("s_hold")],
+          ["toggle", gettext("s_toggle")],
         ]),
       ]),
 
       card([
-        title("Durée maximale", "En secondes, entre 3 et 120. Actuellement : " + cfg.maxSec + " s"),
-        this.input("maxSec", "Secondes"),
+        title(gettext("s_max"), gettext("s_max_hint").replace("%s", cfg.maxSec)),
+        this.input("maxSec", gettext("s_seconds")),
       ]),
 
       card([
-        title("Destination", "Webhook qui reçoit l'audio, le transcrit et répond (contrat v1)."),
-        this.input("url", "URL du webhook"),
+        title(gettext("s_dest"), gettext("s_dest_hint")),
+        this.input("url", gettext("s_url")),
         View({ style: { height: "8px" } }, []),
-        title("Authentification", "Optionnelle : en-tête HTTP ajouté à chaque envoi."),
-        this.input("authName", "Nom (ex. Authorization)"),
-        this.input("authValue", "Valeur (ex. Bearer xxx)"),
+        title(gettext("s_auth"), gettext("s_auth_hint")),
+        this.input("authName", gettext("s_auth_name")),
+        this.input("authValue", gettext("s_auth_value")),
       ]),
     ]);
   },

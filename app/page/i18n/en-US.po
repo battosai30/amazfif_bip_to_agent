@@ -1,2 +1,108 @@
+msgid "lang_code"
+msgstr "en-US"
+
 msgid "appName"
-msgstr "Voix Agent"
+msgstr "Voice Agent"
+
+msgid "idle_hold_screen"
+msgstr "Hold to talk"
+
+msgid "idle_toggle_screen"
+msgstr "Tap to talk"
+
+msgid "idle_hold_key"
+msgstr "Hold the button"
+
+msgid "idle_toggle_key"
+msgstr "Press the button"
+
+msgid "learn_title"
+msgstr "Which button?"
+
+msgid "learn_hint"
+msgstr "Press the button you want to use"
+
+msgid "learn_done"
+msgstr "Button saved"
+
+msgid "no_url"
+msgstr "Set a destination in the Zepp app"
+
+msgid "release_to_send"
+msgstr "Release to send"
+
+msgid "tap_to_send"
+msgstr "Tap to send"
+
+msgid "too_short"
+msgstr "Too short"
+
+msgid "sending"
+msgstr "Sending…"
+
+msgid "transmitting"
+msgstr "Delivering…"
+
+msgid "thinking"
+msgstr "The agent is thinking…"
+
+msgid "sent"
+msgstr "Sent"
+
+msgid "reply_title"
+msgstr "Reply"
+
+msgid "reply_button"
+msgstr "Reply"
+
+msgid "last_reply"
+msgstr "Last reply"
+
+msgid "retry"
+msgstr "Retry"
+
+msgid "done_default"
+msgstr "Done."
+
+msgid "err_send"
+msgstr "Sending failed"
+
+msgid "err_unknown"
+msgstr "Unknown error"
+
+msgid "err_phone"
+msgstr "Phone unreachable"
+
+msgid "err_phone_hint"
+msgstr "Open the Zepp app and retry"
+
+msgid "err_mic_denied"
+msgstr "Microphone denied"
+
+msgid "err_mic_denied_hint"
+msgstr "Allow microphone access"
+
+msgid "err_mic"
+msgstr "Microphone unavailable"
+
+msgid "err_audio"
+msgstr "Audio not found"
+
+msgid "err_audio_hint"
+msgstr "Try recording again"
+
+msgid "err_no_url"
+msgstr "No destination"
+
+msgid "err_network"
+msgstr "Network error"
+
+msgid "err_incomplete"
+msgstr "Incomplete audio"
+
+msgid "err_session"
+msgstr "Audio session lost"
+
+msgid "err_timeout"
+msgstr "No reply (60 s)"
+

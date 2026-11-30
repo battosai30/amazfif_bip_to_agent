@@ -42,6 +42,7 @@ APIs Zepp OS repérées (types officiels, à tester sur la montre) :
   "ts": "2026-11-29T08:54:00.000Z",
   "source": "zepp",
   "device": "Amazfit Bip Max",
+  "lang": "fr-FR",
   "audio": {
     "format": "opus",
     "encoding": "base64",
@@ -51,6 +52,8 @@ APIs Zepp OS repérées (types officiels, à tester sur la montre) :
   }
 }
 ```
+
+`lang` : langue de la montre (fr-FR, en-US, de-DE, es-ES, it-IT) — permet à l'agent de répondre dans la même langue.
 
 ### Réponses acceptées (destination → téléphone)
 
@@ -66,7 +69,7 @@ Règles :
 - `reply` : texte brut, **≤ 140 caractères conseillés** (tronqué au-delà sur la montre).
 - Répondre en **moins de ~8 s** (limite d'environ 10 s des requêtes Zepp côté téléphone) ; au-delà, utiliser `accepted` + `poll_url`.
 
-## Interface montre (v1.2)
+## Interface montre (v1.3)
 
 - Plein écran (`setStatusBarVisible(false)`, écrans carrés), horloge discrète.
 - Orbe « aurore » animée par `IMG_ANIM` (repos, écoute, réflexion ; 20 images, 10–16 i/s),
@@ -76,7 +79,10 @@ Règles :
 - Écran réponse dédié : police Inter embarquée, taille choisie par `fit.js` (table de largeurs
   générée par `tools/gen_metrics.py`) pour remplir l'écran sans déborder.
 - Visuels générés par `tools/gen_assets.py` (réduction 256 couleurs tramée : la montre stocke les PNG
-  transparents en TGA palette 8 bits) ; `designWidth: 432` pour éviter le redimensionnement des images.
+  transparents en TGA palette 8 bits). `designWidth: 480` : positions en pixels écran, et l'outil Zepp
+  réduit les images x0,9 — elles sont donc dessinées 10/9 plus grandes (multiples de 10).
+  (Avec `designWidth: 432`, la montre réduisait au contraire positions et textes x0,9 mais pas les images.)
+- Langues : fr, en, de, es, it (`page/i18n`, `setting/i18n`), anglais par défaut.
 - Scénarios testés par `tools/harness` (modules Zepp simulés, 58 vérifications).
 
 ## Contraintes connues

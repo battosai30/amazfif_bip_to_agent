@@ -1,0 +1,108 @@
+msgid "lang_code"
+msgstr "de-DE"
+
+msgid "appName"
+msgstr "Sprachagent"
+
+msgid "idle_hold_screen"
+msgstr "Halten zum Sprechen"
+
+msgid "idle_toggle_screen"
+msgstr "Tippen zum Sprechen"
+
+msgid "idle_hold_key"
+msgstr "Taste gedrückt halten"
+
+msgid "idle_toggle_key"
+msgstr "Taste drücken"
+
+msgid "learn_title"
+msgstr "Welche Taste?"
+
+msgid "learn_hint"
+msgstr "Drücke die gewünschte Taste"
+
+msgid "learn_done"
+msgstr "Taste gespeichert"
+
+msgid "no_url"
+msgstr "Ziel in der Zepp-App festlegen"
+
+msgid "release_to_send"
+msgstr "Loslassen zum Senden"
+
+msgid "tap_to_send"
+msgstr "Tippen zum Senden"
+
+msgid "too_short"
+msgstr "Zu kurz"
+
+msgid "sending"
+msgstr "Senden…"
+
+msgid "transmitting"
+msgstr "Übertragung…"
+
+msgid "thinking"
+msgstr "Der Agent denkt nach…"
+
+msgid "sent"
+msgstr "Gesendet"
+
+msgid "reply_title"
+msgstr "Antwort"
+
+msgid "reply_button"
+msgstr "Antworten"
+
+msgid "last_reply"
+msgstr "Letzte Antwort"
+
+msgid "retry"
+msgstr "Erneut senden"
+
+msgid "done_default"
+msgstr "Erledigt."
+
+msgid "err_send"
+msgstr "Senden fehlgeschlagen"
+
+msgid "err_unknown"
+msgstr "Unbekannter Fehler"
+
+msgid "err_phone"
+msgstr "Telefon nicht erreichbar"
+
+msgid "err_phone_hint"
+msgstr "Zepp-App öffnen und erneut versuchen"
+
+msgid "err_mic_denied"
+msgstr "Mikrofon verweigert"
+
+msgid "err_mic_denied_hint"
+msgstr "Mikrofonzugriff erlauben"
+
+msgid "err_mic"
+msgstr "Mikrofon nicht verfügbar"
+
+msgid "err_audio"
+msgstr "Audio nicht gefunden"
+
+msgid "err_audio_hint"
+msgstr "Bitte erneut aufnehmen"
+
+msgid "err_no_url"
+msgstr "Kein Ziel"
+
+msgid "err_network"
+msgstr "Netzwerkfehler"
+
+msgid "err_incomplete"
+msgstr "Unvollständiges Audio"
+
+msgid "err_session"
+msgstr "Audiositzung verloren"
+
+msgid "err_timeout"
+msgstr "Keine Antwort (60 s)"
+

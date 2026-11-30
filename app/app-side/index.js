@@ -58,11 +58,11 @@ function sleep(ms) {
 // Traduit une réponse HTTP en résultat pour la montre.
 function interpret(status, body) {
   if (status < 200 || status >= 300) {
-    return { state: "error", reply: "HTTP " + status };
+    return { state: "error", code: "http", status };
   }
   const data = parseBody(body);
   if (data && data.status === "done") return { state: "done", reply: shortText(data.reply) };
-  if (data && data.status === "error") return { state: "error", reply: shortText(data.reply || "Erreur destination") };
+  if (data && data.status === "error") return { state: "error", reply: shortText(data.reply || "") };
   if (data && data.status === "accepted" && data.poll_url) {
     return { state: "pending", pollUrl: String(data.poll_url), retryMs: Number(data.retry_after_ms) || 2000 };
   }
@@ -75,7 +75,11 @@ AppSideService(
     onRun() {},
     onDestroy() {},
 
-    onSettingsChange() {
+    onSettingsChange({ key } = {}) {
+      if (key === "relearn") {
+        this.call({ method: "relearn", params: {} });
+        return;
+      }
       this.call({ method: "config", params: publicConfig(getConfig()) });
     },
 
@@ -99,7 +103,7 @@ AppSideService(
           // erreur réseau passagère : on réessaie jusqu'à l'échéance
         }
       }
-      if (token === pollToken) this.call({ method: "reply", params: { state: "error", reply: "Pas de réponse (60 s)" } });
+      if (token === pollToken) this.call({ method: "reply", params: { state: "error", code: "timeout" } });
     },
 
     async onRequest(req, res) {
@@ -117,6 +121,7 @@ AppSideService(
               size: params.size,
               durationMs: params.durationMs,
               format: params.format || "opus",
+              lang: params.lang || "",
               chunks: [],
             };
             res(null, { ok: true });
@@ -133,19 +138,19 @@ AppSideService(
 
           case "audio.end": {
             if (!session || session.id !== params.id) {
-              res(null, { state: "error", reply: "Session audio perdue" });
+              res(null, { state: "error", code: "session" });
               return;
             }
             const s = session;
             session = null;
             const cfg = getConfig();
             if (!cfg.url) {
-              res(null, { state: "error", reply: "Aucune destination : renseigne l'URL dans l'app Zepp" });
+              res(null, { state: "error", code: "no_url" });
               return;
             }
             const data = s.chunks.join("");
             if (decodedLength(data) !== s.size) {
-              res(null, { state: "error", reply: "Audio incomplet" });
+              res(null, { state: "error", code: "incomplete" });
               return;
             }
             const envelope = {
@@ -154,6 +159,7 @@ AppSideService(
               ts: new Date().toISOString(),
               source: "zepp",
               device: "Amazfit Bip Max",
+              lang: s.lang || undefined,
               audio: { format: s.format, encoding: "base64", size: s.size, duration_ms: s.durationMs, data },
             };
             let result;
@@ -166,7 +172,7 @@ AppSideService(
               });
               result = interpret(r.status, r.body);
             } catch (e) {
-              result = { state: "error", reply: "Réseau : " + shortText(e && e.message ? e.message : e) };
+              result = { state: "error", code: "network", detail: shortText(e && e.message ? e.message : e) };
             }
             if (result.state === "pending") {
               const token = ++pollToken;
@@ -179,7 +185,7 @@ AppSideService(
           }
 
           default:
-            res(null, { ok: false, error: "méthode inconnue : " + method });
+            res(null, { ok: false, error: "unknown method: " + method });
         }
       } catch (e) {
         res(null, { state: "error", reply: shortText(String(e)) });

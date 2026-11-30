@@ -1,0 +1,63 @@
+msgid "s_title"
+msgstr "Agente vocale"
+
+msgid "s_sync"
+msgstr "Le modifiche vengono inviate all'orologio automaticamente."
+
+msgid "s_trigger"
+msgstr "Per parlare, uso…"
+
+msgid "s_screen"
+msgstr "Lo schermo"
+
+msgid "s_key"
+msgstr "Un tasto dell'orologio"
+
+msgid "s_key_hint"
+msgstr "Al primo avvio l'orologio ti chiede di premere il tasto da usare."
+
+msgid "s_relearn"
+msgstr "Scegli un altro tasto"
+
+msgid "s_relearn_hint"
+msgstr "L'orologio mostrerà «Quale tasto?»: premi quello che vuoi."
+
+msgid "s_mode"
+msgstr "Come?"
+
+msgid "s_hold"
+msgstr "Tenere premuto"
+
+msgid "s_toggle"
+msgstr "Tocca per iniziare e per fermare"
+
+msgid "s_max"
+msgstr "Durata massima"
+
+msgid "s_max_hint"
+msgstr "In secondi, da 3 a 120. Attuale: %s s"
+
+msgid "s_seconds"
+msgstr "Secondi"
+
+msgid "s_dest"
+msgstr "Destinazione"
+
+msgid "s_dest_hint"
+msgstr "Webhook che riceve l'audio, lo trascrive e risponde (contratto v1)."
+
+msgid "s_url"
+msgstr "URL del webhook"
+
+msgid "s_auth"
+msgstr "Autenticazione"
+
+msgid "s_auth_hint"
+msgstr "Facoltativa: intestazione HTTP aggiunta a ogni invio."
+
+msgid "s_auth_name"
+msgstr "Nome (es. Authorization)"
+
+msgid "s_auth_value"
+msgstr "Valore (es. Bearer xxx)"
+

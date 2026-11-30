@@ -43,14 +43,18 @@ Le halo « suit la voix » en mesurant la croissance du fichier Opus pendant l'e
 « Répondre » (maintien ou appui selon le mode) pour enchaîner ; toucher l'écran ou BACK pour fermer.
 
 **Bouton physique** : la première fois, « Quel bouton ? » → appuie sur celui à utiliser.
-« Changer de bouton » (sous la consigne) pour recommencer.
+Pour en changer : réglages dans l'app Zepp › « Choisir un autre bouton » (la montre repose la question).
+
+**Langues** : français, anglais, allemand, espagnol, italien (montre et réglages), selon la langue
+du système ; anglais par défaut. La langue est transmise à la destination (`lang`).
 
 ## Visuels et police
 - Images générées par `tools/gen_assets.py` (orbes animées, halos, icônes, pastille, icône d'app) :
   `pip install pillow numpy && python3 tools/gen_assets.py`.
   La montre affiche les PNG transparents en **palette 256 couleurs** : le script réduit lui-même
   chaque image à 256 couleurs avec tramage (aucun palier visible).
-- `designWidth` = 432 (largeur de la Bip Max) : l'outil Zepp ne redimensionne pas les images.
+- `designWidth` = 480 : l'outil Zepp réduit les images x0,9 pour la Bip Max ; le générateur les dessine
+  donc 10/9 plus grandes pour qu'elles arrivent pile à la bonne taille.
 - Police **Inter** (SIL Open Font License, voir `fonts-license/Inter-OFL.txt`), réduite aux
   caractères latins / français. Table de largeurs pour l'ajustement du texte :
   `pip install fonttools && python3 tools/gen_metrics.py`

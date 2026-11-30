@@ -1,0 +1,63 @@
+msgid "s_title"
+msgstr "Voix Agent"
+
+msgid "s_sync"
+msgstr "Les changements sont envoyés à la montre automatiquement."
+
+msgid "s_trigger"
+msgstr "Pour parler, j'utilise…"
+
+msgid "s_screen"
+msgstr "L'écran"
+
+msgid "s_key"
+msgstr "Un bouton de la montre"
+
+msgid "s_key_hint"
+msgstr "Au premier lancement, la montre te demande d'appuyer sur le bouton à utiliser."
+
+msgid "s_relearn"
+msgstr "Choisir un autre bouton"
+
+msgid "s_relearn_hint"
+msgstr "La montre affichera « Quel bouton ? » : appuie sur le bouton voulu."
+
+msgid "s_mode"
+msgstr "Comment ?"
+
+msgid "s_hold"
+msgstr "Je reste appuyé"
+
+msgid "s_toggle"
+msgstr "1 appui démarre, 1 appui arrête"
+
+msgid "s_max"
+msgstr "Durée maximale"
+
+msgid "s_max_hint"
+msgstr "En secondes, entre 3 et 120. Actuellement : %s s"
+
+msgid "s_seconds"
+msgstr "Secondes"
+
+msgid "s_dest"
+msgstr "Destination"
+
+msgid "s_dest_hint"
+msgstr "Webhook qui reçoit l'audio, le transcrit et répond (contrat v1)."
+
+msgid "s_url"
+msgstr "URL du webhook"
+
+msgid "s_auth"
+msgstr "Authentification"
+
+msgid "s_auth_hint"
+msgstr "Optionnelle : en-tête HTTP ajouté à chaque envoi."
+
+msgid "s_auth_name"
+msgstr "Nom (ex. Authorization)"
+
+msgid "s_auth_value"
+msgstr "Valeur (ex. Bearer xxx)"
+

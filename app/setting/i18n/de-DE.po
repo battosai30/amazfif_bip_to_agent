@@ -1,0 +1,63 @@
+msgid "s_title"
+msgstr "Sprachagent"
+
+msgid "s_sync"
+msgstr "Änderungen werden automatisch an die Uhr gesendet."
+
+msgid "s_trigger"
+msgstr "Zum Sprechen nutze ich…"
+
+msgid "s_screen"
+msgstr "Den Bildschirm"
+
+msgid "s_key"
+msgstr "Eine Taste der Uhr"
+
+msgid "s_key_hint"
+msgstr "Beim ersten Start fragt die Uhr nach der gewünschten Taste."
+
+msgid "s_relearn"
+msgstr "Andere Taste wählen"
+
+msgid "s_relearn_hint"
+msgstr "Die Uhr zeigt „Welche Taste?“: drücke die gewünschte Taste."
+
+msgid "s_mode"
+msgstr "Wie?"
+
+msgid "s_hold"
+msgstr "Gedrückt halten"
+
+msgid "s_toggle"
+msgstr "Tippen zum Starten und Stoppen"
+
+msgid "s_max"
+msgstr "Maximale Dauer"
+
+msgid "s_max_hint"
+msgstr "In Sekunden, 3 bis 120. Aktuell: %s s"
+
+msgid "s_seconds"
+msgstr "Sekunden"
+
+msgid "s_dest"
+msgstr "Ziel"
+
+msgid "s_dest_hint"
+msgstr "Webhook, der das Audio empfängt, transkribiert und antwortet (Vertrag v1)."
+
+msgid "s_url"
+msgstr "Webhook-URL"
+
+msgid "s_auth"
+msgstr "Authentifizierung"
+
+msgid "s_auth_hint"
+msgstr "Optional: HTTP-Header für jede Anfrage."
+
+msgid "s_auth_name"
+msgstr "Name (z. B. Authorization)"
+
+msgid "s_auth_value"
+msgstr "Wert (z. B. Bearer xxx)"
+

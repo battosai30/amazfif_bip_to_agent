@@ -1,0 +1,63 @@
+msgid "s_title"
+msgstr "Voice Agent"
+
+msgid "s_sync"
+msgstr "Changes are sent to the watch automatically."
+
+msgid "s_trigger"
+msgstr "To talk, I use…"
+
+msgid "s_screen"
+msgstr "The screen"
+
+msgid "s_key"
+msgstr "A watch button"
+
+msgid "s_key_hint"
+msgstr "On first use, the watch asks you to press the button you want to use."
+
+msgid "s_relearn"
+msgstr "Choose another button"
+
+msgid "s_relearn_hint"
+msgstr "The watch will show “Which button?”: press the one you want."
+
+msgid "s_mode"
+msgstr "How?"
+
+msgid "s_hold"
+msgstr "Hold to talk"
+
+msgid "s_toggle"
+msgstr "Tap to start, tap to stop"
+
+msgid "s_max"
+msgstr "Maximum length"
+
+msgid "s_max_hint"
+msgstr "In seconds, from 3 to 120. Currently: %s s"
+
+msgid "s_seconds"
+msgstr "Seconds"
+
+msgid "s_dest"
+msgstr "Destination"
+
+msgid "s_dest_hint"
+msgstr "Webhook that receives the audio, transcribes it and replies (contract v1)."
+
+msgid "s_url"
+msgstr "Webhook URL"
+
+msgid "s_auth"
+msgstr "Authentication"
+
+msgid "s_auth_hint"
+msgstr "Optional: HTTP header added to every request."
+
+msgid "s_auth_name"
+msgstr "Name (e.g. Authorization)"
+
+msgid "s_auth_value"
+msgstr "Value (e.g. Bearer xxx)"
+

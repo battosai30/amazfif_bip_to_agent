@@ -10,8 +10,10 @@ const APP = path.join(HERE, "..", "..", "app");
 await build({
   entryPoints: [APP + "/page/gt/home/index.page.js"], bundle: true, format: "esm", outfile: "out/page.mjs", logLevel: "error",
   alias: { "@zos/ui": M + "/ui.js", "@zos/device": M + "/device.js", "@zos/fs": M + "/fs.js", "@zos/media": M + "/media.js", "@zos/app": M + "/app.js",
-    "@zos/storage": M + "/storage.js", "@zos/sensor": M + "/sensor.js", "@zos/display": M + "/display.js", "@zos/interaction": M + "/interaction.js", "@zeppos/zml/base-page": M + "/zml.js" },
+    "@zos/storage": M + "/storage.js", "@zos/sensor": M + "/sensor.js", "@zos/display": M + "/display.js", "@zos/interaction": M + "/interaction.js", "@zos/i18n": M + "/i18n.js", "@zeppos/zml/base-page": M + "/zml.js" },
+  platform: "node",
 });
+globalThis.__appDir = APP;
 // --- horloge et minuteries simulées ---
 let now = 1_700_000_000_000, tid = 0; const timers = new Map();
 Date.now = () => now;
@@ -35,10 +37,12 @@ async function advance(ms) {
 let endResult = { state: "done", reply: "RDV ajouté jeudi à 14 h avec Marie." };
 const cfg = { trigger: "screen", mode: "hold", maxSec: "30", hasUrl: true, host: "n8nprod.open-s.fr" };
 const calls = [];
+let lastBegin = null;
 globalThis.__responder = async (data) => {
   calls.push(data.method);
   if (data.method === "config.get") return cfg;
   if (data.method === "audio.end") return endResult;
+  if (data.method === "audio.begin") lastBegin = data.params;
   return { ok: true };
 };
 globalThis.Page = (o) => (globalThis.__page = o);
@@ -66,7 +70,7 @@ const centered = (w) => w.props.x + w.props.w / 2 === 216 && w.props.y + w.props
 ok(globalThis.__statusBar === false, "barre système masquée");
 ok(clock.props.text === "09:05", "horloge 09:05");
 ok(centered(glow) && centered(orb) && centered(icon), "halo, orbe et icône centrés sur le même point");
-ok(animIdle.props.x + 112 === 216 && animIdle.props.y + 112 === 208, "animations centrées");
+ok(animIdle.props.x + 117 === 216 && animIdle.props.y + 117 === 208, "animations centrées");
 ok(primary.props.text === "Maintiens pour parler" && vis(primary), "repos : « Maintiens pour parler »");
 ok(secondary.props.text === "n8nprod.open-s.fr", "repos : hôte de destination affiché");
 ok(playing().join() === "idle", "repos : seule l'animation « repos » tourne");
@@ -172,7 +176,7 @@ ok(r === true && primary.props.text === "Bouton enregistré", "bouton appris");
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_RELEASE); globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
 ok(playing().join() === "idle", "fin de l'appui d'apprentissage ignorée");
 await advance(1600);
-ok(primary.props.text === "Appuie sur le bouton" && secondary.props.text === "Changer de bouton", "repos bouton : textes adaptés");
+ok(primary.props.text === "Appuie sur le bouton" && secondary.props.text === "n8nprod.open-s.fr", "repos bouton : consigne + destination (plus de « Changer de bouton »)");
 ok(globalThis.__onKey(KEYS.KEY_UP, KEYS.KEY_EVENT_CLICK) === false, "autre bouton : laissé au système");
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
 ok(playing().join() === "rec", "bouton (bascule) : démarre");
@@ -187,8 +191,8 @@ await advance(1500);
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_RELEASE); await flush();
 ok(playing().join() === "think", "bouton (maintien) : relâché envoie");
 await advance(3500);
-secondary.fire(ui.event.CLICK_UP); await flush();
-ok(primary.props.text === "Quel bouton ?", "« Changer de bouton » relance l'apprentissage");
+page.onCall({ method: "relearn", params: {} }); await flush();
+ok(primary.props.text === "Quel bouton ?", "« Choisir un autre bouton » (réglages) relance l'apprentissage");
 globalThis.__onKey(KEYS.KEY_DOWN, KEYS.KEY_EVENT_CLICK); await advance(1600);
 ok(storage.localStorage.getItem("learnedKey") === String(KEYS.KEY_DOWN), "nouveau bouton mémorisé");
 
@@ -202,6 +206,38 @@ ok(globalThis.__onKey(KEYS.KEY_BACK, KEYS.KEY_EVENT_CLICK) === false, "BACK sino
 // --- sans destination ---
 page.onCall({ method: "config", params: { ...cfg, hasUrl: false, host: "" } }); await flush();
 ok(secondary.props.text === "Destination à configurer (app Zepp)", "sans URL : invitation à configurer");
+
+// --- codes d'erreur du téléphone, traduits sur la montre ---
+page.onCall({ method: "config", params: { ...cfg } }); await flush();
+endResult = { state: "error", code: "http", status: 503 };
+orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
+ok(primary.props.text === "Échec de l'envoi" && secondary.props.text === "HTTP 503", "code http -> « HTTP 503 »");
+endResult = { state: "error", code: "no_url" };
+orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
+ok(primary.props.text === "Pas de destination", "code no_url traduit");
+ok(calls.length && lastBegin && lastBegin.lang === "fr-FR", "langue de la montre transmise au téléphone (" + (lastBegin && lastBegin.lang) + ")");
+
+// --- toutes les clés utilisées existent dans les 5 langues, sans caractère hors police ---
+{
+  const fs = await import("fs");
+  const code = fs.readFileSync(APP + "/page/gt/home/index.page.js", "utf8");
+  const keys = [...new Set([...code.matchAll(/\bt\("([a-z_]+)"\)/g)].map((m) => m[1]))];
+  const langs = fs.readdirSync(APP + "/page/i18n").filter((f) => f.endsWith(".po"));
+  let missing = [];
+  for (const f of langs) {
+    const po = fs.readFileSync(APP + "/page/i18n/" + f, "utf8");
+    for (const k of keys) if (!po.includes('msgid "' + k + '"')) missing.push(f + ":" + k);
+  }
+  ok(langs.length === 5 && missing.length === 0, keys.length + " textes × " + langs.length + " langues" + (missing.length ? " — manquants " + missing.join(", ") : ""));
+  const sk = fs.readFileSync(APP + "/setting/index.js", "utf8");
+  const skeys = [...new Set([...sk.matchAll(/gettext\("([a-z_]+)"\)/g)].map((m) => m[1]))];
+  let smissing = [];
+  for (const f of fs.readdirSync(APP + "/setting/i18n")) {
+    const po = fs.readFileSync(APP + "/setting/i18n/" + f, "utf8");
+    for (const k of skeys) if (!po.includes('msgid "' + k + '"')) smissing.push(f + ":" + k);
+  }
+  ok(smissing.length === 0, "réglages : " + skeys.length + " textes traduits" + (smissing.length ? " — manquants " + smissing.join(", ") : ""));
+}
 
 page.onDestroy();
 ok(media.recLog.filter((x) => x[0] === "start").length === media.recLog.filter((x) => x[0] === "stop").length, "chaque enregistrement est arrêté");
