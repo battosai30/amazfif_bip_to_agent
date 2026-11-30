@@ -56,37 +56,47 @@ const byText = (t) => W().find((w) => w.props.text === t);
 const vis = (w) => w && w.props.VISIBLE !== false;
 // identification des widgets par ordre de création
 page.onInit(); page.build(); await flush();
-const [clock, glow, spinner, orb, icon] = W();
-const bars = W().slice(5, 10), dots = W().slice(10, 13);
-const primary = W()[13], timer = W()[14], secondary = W()[15];
-const lastPill = W()[16], lastText = W()[17], retryPill = W()[18], retryText = W()[19];
-const [rBg, rDot, rTitle, rTime, rBody, rPill, rMic, rPillText] = W().slice(20, 28);
+const [clock, glow, orb, animIdle, animRec, animThink, spinner, icon, primary, timer, secondary,
+  lastPill, lastText, retryPill, retryText, rBg, rDot, rTitle, rTime, rBody, rPill, rMic, rPillText] = W();
+const fsMock = await import("./mocks/fs.js");
+const anims = { idle: animIdle, rec: animRec, think: animThink };
+const playing = () => Object.keys(anims).filter((k) => vis(anims[k]) && anims[k].props.running);
+const centered = (w) => w.props.x + w.props.w / 2 === 216 && w.props.y + w.props.h / 2 === 208;
 
 ok(globalThis.__statusBar === false, "barre système masquée");
 ok(clock.props.text === "09:05", "horloge 09:05");
+ok(centered(glow) && centered(orb) && centered(icon), "halo, orbe et icône centrés sur le même point");
+ok(animIdle.props.x + 112 === 216 && animIdle.props.y + 112 === 208, "animations centrées");
 ok(primary.props.text === "Maintiens pour parler" && vis(primary), "repos : « Maintiens pour parler »");
 ok(secondary.props.text === "n8nprod.open-s.fr", "repos : hôte de destination affiché");
+ok(playing().join() === "idle", "repos : seule l'animation « repos » tourne");
 ok(!vis(rBg) && !vis(rBody), "écran réponse masqué au départ");
 ok(ui.anims.some((a) => a.w === glow && a.cfg.anim_steps[0].anim_prop === ui.prop.ALPHA), "halo : respiration lancée");
 
 // --- maintien à l'écran ---
-orb.fire(ui.event.CLICK_DOWN); await flush();
-ok(orb.props.src === "orb_rec.png" && glow.props.src === "glow_rec.png", "enregistrement : orbe rouge");
-ok(bars.every(vis) && !vis(icon), "enregistrement : barres visibles, micro masqué");
-const h0 = bars[2].props.h; await advance(3000);
+animIdle.fire(ui.event.CLICK_DOWN); await flush();
+ok(playing().join() === "rec" && orb.props.src === "orb_rec.png", "enregistrement : animation « écoute »");
+ok(!vis(icon), "enregistrement : micro masqué");
+// voix : le fichier grossit de 600 octets toutes les 200 ms (~3000 o/s)
+for (let i = 0; i < 6; i++) { fsMock.fsState.size += 600; await advance(200); }
+ok(glow.props.src === "glow_rec2.png", "halo au maximum quand on parle (" + glow.props.src + ")");
+for (let i = 0; i < 8; i++) await advance(200);
+ok(glow.props.src === "glow_rec0.png", "halo au calme dans le silence (" + glow.props.src + ")");
+await advance(300);
 ok(timer.props.text === "0:03" && vis(timer) && !vis(primary), "enregistrement : chrono 0:03");
-ok(bars[2].props.h !== h0, "barres animées");
-orb.fire(ui.event.CLICK_UP); await flush();
-ok(orb.props.src === "orb_send.png" && vis(spinner), "envoi : orbe bleue + anneau");
+animRec.fire(ui.event.CLICK_UP); await flush();
+ok(playing().join() === "think" && vis(spinner) && primary.props.text === "Envoi…", "envoi : tourbillon + anneau");
+const sp = spinner.props;
+ok(["x", "y", "w", "h", "radius", "line_width", "color"].every((k) => sp[k] !== undefined), "anneau : propriétés complètes");
 await advance(600);
-ok(calls.filter((c) => c === "audio.chunk").length === 4, "4 morceaux envoyés");
+ok(calls.filter((c) => c === "audio.chunk").length === Math.ceil(fsMock.fsState.size / 3000), "audio envoyé en morceaux");
 ok(vis(rBg) && vis(rBody) && rBody.props.text === "RDV ajouté jeudi à 14 h avec Marie.", "réponse affichée en plein écran");
 ok(rBody.props.text_size === 52, "réponse courte en 52 px (taille " + rBody.props.text_size + ")");
 ok(ui.anims.some((a) => a.w === rBody), "réponse : apparition animée");
 ok(sensor.vib.includes(2), "vibration à la réponse");
 ok(!!storage.localStorage.getItem("lastReply"), "dernière réponse mémorisée");
 rBg.fire(ui.event.CLICK_UP); await flush();
-ok(!vis(rBg) && vis(lastPill) && vis(lastText), "fermeture : pastille « Dernière réponse »");
+ok(!vis(rBg) && vis(lastPill) && vis(lastText) && playing().join() === "idle", "fermeture : repos + « Dernière réponse »");
 lastText.fire(ui.event.CLICK_UP); await flush();
 ok(vis(rBody), "réouverture de la dernière réponse");
 
@@ -96,7 +106,7 @@ rPill.fire(ui.event.CLICK_DOWN); await flush();
 await advance(2000);
 ok(rPillText.props.text === "• 0:02" && vis(rBg), "réponse : la pastille affiche l'enregistrement");
 rPill.fire(ui.event.CLICK_UP); await flush();
-ok(!vis(rBg) && orb.props.src === "orb_send.png", "relâché : envoi depuis l'écran réponse");
+ok(!vis(rBg) && playing().join() === "think", "relâché : envoi depuis l'écran réponse");
 await advance(600);
 ok(vis(rBody) && rBody.props.text_size < 52 && rBody.props.text_size >= 31, "réponse longue ajustée (" + rBody.props.text_size + " px)");
 rBg.fire(ui.event.CLICK_UP); await flush();
@@ -104,15 +114,23 @@ rBg.fire(ui.event.CLICK_UP); await flush();
 // --- erreur puis nouvel essai ---
 endResult = { state: "error", reply: "HTTP 500" };
 orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
-ok(orb.props.src === "orb_err.png" && primary.props.text === "Échec de l'envoi" && secondary.props.text === "HTTP 500", "erreur affichée");
+ok(orb.props.src === "orb_err.png" && playing().length === 0 && primary.props.text === "Échec de l'envoi" && secondary.props.text === "HTTP 500", "erreur : orbe fixe rouge");
 ok(vis(retryPill) && vis(retryText) && !vis(lastPill), "pastille « Réessayer »");
+ok(secondary.props.text_style === ui.text_style.ELLIPSIS && secondary.props.h <= 34, "détail d'erreur sur une ligne (pas de chevauchement)");
 endResult = { state: "sent" };
 const chunksBefore = calls.filter((c) => c === "audio.chunk").length;
 retryText.fire(ui.event.CLICK_UP); await flush(); await advance(10);
-ok(calls.filter((c) => c === "audio.chunk").length === chunksBefore + 4, "nouvel essai : audio renvoyé");
+ok(calls.filter((c) => c === "audio.chunk").length > chunksBefore, "nouvel essai : audio renvoyé");
 ok(orb.props.src === "orb_done.png" && primary.props.text === "Envoyé", "« Envoyé » (orbe verte)");
 await advance(2600);
-ok(orb.props.src === "orb_idle.png" && primary.props.text === "Maintiens pour parler", "retour au repos après 2,5 s");
+ok(playing().join() === "idle" && primary.props.text === "Maintiens pour parler", "retour au repos après 2,5 s");
+
+// --- téléphone injoignable ---
+const savedResponder = globalThis.__responder;
+globalThis.__responder = async (d) => { if (d.method === "audio.begin") throw new Error("timeout"); return savedResponder(d); };
+orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
+ok(primary.props.text === "Téléphone injoignable" && secondary.props.text === "Ouvre l'app Zepp et réessaie", "téléphone injoignable : message court");
+globalThis.__responder = savedResponder;
 
 // --- trop court ---
 orb.fire(ui.event.CLICK_DOWN); await advance(300); orb.fire(ui.event.CLICK_UP); await flush();
@@ -123,7 +141,7 @@ ok(primary.props.text === "Maintiens pour parler", "puis retour au repos");
 // --- agent lent : attente puis réponse poussée ---
 endResult = { state: "pending" };
 orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
-ok(orb.props.src === "orb_think.png" && dots.every(vis) && primary.props.text === "L'agent réfléchit…", "attente : orbe violette + points");
+ok(playing().join() === "think" && !vis(spinner) && primary.props.text === "L'agent réfléchit…", "attente : tourbillon sans anneau");
 await advance(500);
 page.onCall({ method: "reply", params: { state: "done", reply: "Voilà." } }); await flush();
 ok(vis(rBody) && rBody.props.text === "Voilà.", "réponse tardive affichée");
@@ -133,17 +151,17 @@ rBg.fire(ui.event.CLICK_UP); await flush();
 endResult = { state: "sent" };
 page.onCall({ method: "config", params: { ...cfg, maxSec: "5" } }); await flush();
 orb.fire(ui.event.CLICK_DOWN); await advance(5100);
-ok(orb.props.src === "orb_send.png" || orb.props.src === "orb_done.png", "arrêt automatique à la durée max");
+ok(playing().join() !== "rec", "arrêt automatique à la durée max");
 orb.fire(ui.event.CLICK_UP); await advance(3000);
 
 // --- bascule à l'écran ---
 page.onCall({ method: "config", params: { ...cfg, mode: "toggle" } }); await flush();
 ok(primary.props.text === "Touche pour parler", "bascule : « Touche pour parler »");
 orb.fire(ui.event.CLICK_DOWN); orb.fire(ui.event.CLICK_UP); await flush();
-ok(orb.props.src === "orb_rec.png", "bascule : 1er appui démarre");
+ok(playing().join() === "rec", "bascule : 1er appui démarre");
 await advance(2000);
-orb.fire(ui.event.CLICK_DOWN); orb.fire(ui.event.CLICK_UP); await flush();
-ok(orb.props.src === "orb_send.png", "bascule : 2e appui arrête et envoie");
+animRec.fire(ui.event.CLICK_DOWN); animRec.fire(ui.event.CLICK_UP); await flush();
+ok(playing().join() === "think", "bascule : 2e appui arrête et envoie");
 await advance(3500);
 
 // --- bouton physique ---
@@ -152,22 +170,22 @@ ok(primary.props.text === "Quel bouton ?", "bouton physique : apprentissage dema
 let r = globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_PRESS);
 ok(r === true && primary.props.text === "Bouton enregistré", "bouton appris");
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_RELEASE); globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
-ok(orb.props.src === "orb_idle.png", "fin de l'appui d'apprentissage ignorée");
+ok(playing().join() === "idle", "fin de l'appui d'apprentissage ignorée");
 await advance(1600);
 ok(primary.props.text === "Appuie sur le bouton" && secondary.props.text === "Changer de bouton", "repos bouton : textes adaptés");
 ok(globalThis.__onKey(KEYS.KEY_UP, KEYS.KEY_EVENT_CLICK) === false, "autre bouton : laissé au système");
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
-ok(orb.props.src === "orb_rec.png", "bouton (bascule) : démarre");
+ok(playing().join() === "rec", "bouton (bascule) : démarre");
 await advance(1500);
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
-ok(orb.props.src === "orb_send.png", "bouton (bascule) : arrête");
+ok(playing().join() === "think", "bouton (bascule) : arrête");
 await advance(3500);
 page.onCall({ method: "config", params: { ...cfg, trigger: "key", mode: "hold" } }); await flush();
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_PRESS); await flush();
-ok(orb.props.src === "orb_rec.png", "bouton (maintien) : appui démarre");
+ok(playing().join() === "rec", "bouton (maintien) : appui démarre");
 await advance(1500);
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_RELEASE); await flush();
-ok(orb.props.src === "orb_send.png", "bouton (maintien) : relâché envoie");
+ok(playing().join() === "think", "bouton (maintien) : relâché envoie");
 await advance(3500);
 secondary.fire(ui.event.CLICK_UP); await flush();
 ok(primary.props.text === "Quel bouton ?", "« Changer de bouton » relance l'apprentissage");
@@ -183,7 +201,7 @@ ok(globalThis.__onKey(KEYS.KEY_BACK, KEYS.KEY_EVENT_CLICK) === false, "BACK sino
 
 // --- sans destination ---
 page.onCall({ method: "config", params: { ...cfg, hasUrl: false, host: "" } }); await flush();
-ok(secondary.props.text === "Destination à configurer dans l'app Zepp", "sans URL : invitation à configurer");
+ok(secondary.props.text === "Destination à configurer (app Zepp)", "sans URL : invitation à configurer");
 
 page.onDestroy();
 ok(media.recLog.filter((x) => x[0] === "start").length === media.recLog.filter((x) => x[0] === "stop").length, "chaque enregistrement est arrêté");

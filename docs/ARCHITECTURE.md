@@ -66,15 +66,18 @@ Règles :
 - `reply` : texte brut, **≤ 140 caractères conseillés** (tronqué au-delà sur la montre).
 - Répondre en **moins de ~8 s** (limite d'environ 10 s des requêtes Zepp côté téléphone) ; au-delà, utiliser `accepted` + `poll_url`.
 
-## Interface montre (v1.1)
+## Interface montre (v1.2)
 
 - Plein écran (`setStatusBarVisible(false)`, écrans carrés), horloge discrète.
-- Orbe dont la couleur suit l'état (repos, enregistrement, envoi, attente, envoyé, échec),
-  halo qui respire (animation native `prop.ANIM` sur la transparence), barres de voix et spinner
-  animés par une boucle unique (~14 i/s).
+- Orbe « aurore » animée par `IMG_ANIM` (repos, écoute, réflexion ; 20 images, 10–16 i/s),
+  orbe fixe dessous en secours, orbes fixes pour « envoyé » et « échec ».
+- Halo : respiration (animation native `prop.ANIM` sur la transparence) ; pendant l'écoute,
+  3 intensités choisies selon le débit du fichier Opus (voix ≈ débit plus élevé).
 - Écran réponse dédié : police Inter embarquée, taille choisie par `fit.js` (table de largeurs
   générée par `tools/gen_metrics.py`) pour remplir l'écran sans déborder.
-- Visuels générés par `tools/gen_assets.py` ; scénarios testés par `tools/harness` (modules Zepp simulés).
+- Visuels générés par `tools/gen_assets.py` (réduction 256 couleurs tramée : la montre stocke les PNG
+  transparents en TGA palette 8 bits) ; `designWidth: 432` pour éviter le redimensionnement des images.
+- Scénarios testés par `tools/harness` (modules Zepp simulés, 58 vérifications).
 
 ## Contraintes connues
 

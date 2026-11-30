@@ -23,16 +23,20 @@ Destination d'exemple (n8n Opens, répond par un écho) :
 `https://n8nprod.open-s.fr/webhook/voix-agent-echo-5d1b8e`
 
 ## Sur la montre
-Design « orbe », plein écran (barre système masquée, horloge discrète en haut) :
+Design « aurore », plein écran (barre système masquée, horloge discrète en haut).
+L'orbe est **vivante** : animations natives image par image (`IMG_ANIM`, 20 images en boucle).
 
 | État | Orbe | Détails |
 |---|---|---|
-| Repos | corail, halo qui respire | micro, consigne, destination ; pastille « Dernière réponse » |
-| Enregistrement | rouge, halo rapide | barres de voix animées, chrono |
-| Envoi | bleue | anneau de progression puis rotation pendant la transmission |
-| Attente (`accepted`) | violette | trois points qui pulsent |
-| Envoyé | verte | coche, retour au repos après 2,5 s |
-| Échec | rouge sombre | message + « Réessayer » (renvoie le même audio) |
+| Repos | aurore corail / magenta / violet qui ondule, halo qui respire | micro, consigne, destination ; « Dernière réponse » |
+| Enregistrement | forme liquide rouge-orangé qui se déforme | halo qui suit la voix (3 intensités), chrono |
+| Envoi | tourbillon indigo / cyan | anneau de progression puis rotation pendant la transmission |
+| Attente (`accepted`) | tourbillon indigo / cyan | « L'agent réfléchit… » |
+| Envoyé | orbe verte fixe + coche | retour au repos après 2,5 s |
+| Échec | orbe rouge fixe + « ! » | message court + « Réessayer » (renvoie le même audio) |
+
+Le halo « suit la voix » en mesurant la croissance du fichier Opus pendant l'enregistrement
+(débit plus élevé quand on parle). Si l'enregistreur n'écrit le fichier qu'à la fin, le halo reste calme.
 
 **Écran réponse** : plein écran, police Inter, taille ajustée automatiquement à la longueur
 (52 px pour une réponse courte, jusqu'à 28 px pour 140 caractères), apparition en fondu.
@@ -42,8 +46,11 @@ Design « orbe », plein écran (barre système masquée, horloge discrète en h
 « Changer de bouton » (sous la consigne) pour recommencer.
 
 ## Visuels et police
-- Images générées par `tools/gen_assets.py` (orbes, halos, icônes, pastille, icône d'app) :
-  `pip install pillow numpy && python3 tools/gen_assets.py`
+- Images générées par `tools/gen_assets.py` (orbes animées, halos, icônes, pastille, icône d'app) :
+  `pip install pillow numpy && python3 tools/gen_assets.py`.
+  La montre affiche les PNG transparents en **palette 256 couleurs** : le script réduit lui-même
+  chaque image à 256 couleurs avec tramage (aucun palier visible).
+- `designWidth` = 432 (largeur de la Bip Max) : l'outil Zepp ne redimensionne pas les images.
 - Police **Inter** (SIL Open Font License, voir `fonts-license/Inter-OFL.txt`), réduite aux
   caractères latins / français. Table de largeurs pour l'ajustement du texte :
   `pip install fonttools && python3 tools/gen_metrics.py`

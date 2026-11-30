@@ -5,8 +5,8 @@
     "appName": "Voix Agent",
     "appType": "app",
     "version": {
-      "code": 2,
-      "name": "1.1.0"
+      "code": 3,
+      "name": "1.2.0"
     },
     "icon": "icon.png",
     "vender": "amazfit-bip-to-agent",
@@ -46,7 +46,7 @@
           "st": "s"
         }
       ],
-      "designWidth": 480
+      "designWidth": 432
     }
   },
   "i18n": {

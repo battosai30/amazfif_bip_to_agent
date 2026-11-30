@@ -1,6 +1,6 @@
-// Voix Agent — page montre (design « orbe »).
-// Plein écran : orbe lumineuse dont la couleur suit l'état, halo qui respire, barres de voix,
-// et écran de réponse dédié dont la taille de texte s'adapte à la longueur.
+// Voix Agent — page montre (design « aurore »).
+// Plein écran : orbe vivante (animations natives image par image), halo qui réagit à la voix,
+// anneau d'envoi, et écran de réponse dont la taille de texte s'adapte à la longueur.
 import * as hmUI from "@zos/ui";
 import { getDeviceInfo } from "@zos/device";
 import { statSync, openSync, readSync, closeSync, O_RDONLY } from "@zos/fs";
@@ -23,20 +23,20 @@ const MIC_PERMISSION = "device:os.mic";
 const FONT_MED = "fonts/Inter-Medium.ttf";
 const FONT_SEMI = "fonts/Inter-SemiBold.ttf";
 
-// ---------- Géométrie (pensée pour 432×514, centrée pour les autres écrans carrés) ----------
+// ---------- Géométrie : maquette en 432 px de large (= designWidth d'app.json) ----------
+const K = W / 432;
+const S = (v) => Math.round(v * K);
 const CX = Math.round(W / 2);
 const CY = Math.round(H * 0.405);
-const ORB = 230;
-const GLOW = 400;
-const SPIN_R = 131;
-const BAR_W = 14;
-const BAR_GAP = 12;
-const BARS = 5;
+const FRAME = S(224); // images d'orbe (fixes et animées)
+const GLOW = S(360);
+const SPIN_R = S(118);
+const ICONS = { mic: S(76), check: S(88), alert: S(88) };
 
-const Y_PRIMARY = CY + 128;
-const Y_TIMER = CY + 114;
-const Y_SECONDARY = Y_PRIMARY + 56;
-const Y_PILL = H - 70;
+const Y_PRIMARY = CY + S(126);
+const Y_TIMER = CY + S(114);
+const Y_SECONDARY = Y_PRIMARY + S(54);
+const Y_PILL = H - S(70);
 
 const COL = {
   white: 0xffffff,
@@ -45,20 +45,22 @@ const COL = {
   pill: 0x1c1c1e,
   green: 0x30d158,
   amber: 0xffb340,
-  red: 0xff6961,
-  spinner: 0xa8d0ff,
+  spinner: 0xbfd4ff,
 };
 
-// Apparence de l'orbe pour chaque état.
+// Animations natives (dossier assets/gt.s/anim) : préfixe -> images/s.
+const ANIM_FRAMES = 20;
+const ANIM_FPS = { idle: 10, rec: 16, think: 14 };
+
+// Apparence de chaque état.
 const LOOK = {
-  idle: { img: "idle", icon: "mic", breathe: 2800 },
-  rec: { img: "rec", icon: null, bars: true, breathe: 900 },
-  send: { img: "send", icon: "mic", spinner: true },
-  think: { img: "think", icon: null, dots: true, breathe: 1800 },
-  done: { img: "done", icon: "check" },
-  err: { img: "err", icon: "alert" },
+  idle: { anim: "idle", orb: "idle", glow: "idle", icon: "mic", breathe: 3000 },
+  rec: { anim: "rec", orb: "rec", glow: "rec0", icon: null, breathe: 0 },
+  send: { anim: "think", orb: "think", glow: "think", icon: null, spinner: true, breathe: 0 },
+  think: { anim: "think", orb: "think", glow: "think", icon: null, breathe: 1800 },
+  done: { anim: null, orb: "done", glow: "done", icon: "check", breathe: 0 },
+  err: { anim: null, orb: "err", glow: "err", icon: "alert", breathe: 0 },
 };
-const ICONS = { mic: 84, check: 96, alert: 96 };
 
 // ---------- Utilitaires ----------
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -80,10 +82,19 @@ function toBase64(bytes) {
   return out;
 }
 
+function fileSize() {
+  try {
+    const st = statSync({ path: FILE });
+    return st && st.size ? st.size : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
 function readAudio() {
-  const st = statSync({ path: FILE });
-  if (!st || !st.size) throw new Error("fichier vide");
-  const buffer = new ArrayBuffer(st.size);
+  const size = fileSize();
+  if (!size) throw new Error("fichier vide");
+  const buffer = new ArrayBuffer(size);
   const fd = openSync({ path: FILE, flag: O_RDONLY });
   try {
     readSync({ fd, buffer });
@@ -160,8 +171,18 @@ function text(opts) {
   );
 }
 
+function img(x, y, size, src) {
+  return hmUI.createWidget(hmUI.widget.IMG, { x, y, w: size, h: size, src });
+}
+
 function show(widgets, visible) {
   widgets.forEach((w) => w && w.setProperty(hmUI.prop.VISIBLE, !!visible));
+}
+
+function animControl(w, run) {
+  try {
+    w.setProperty(hmUI.prop.ANIM_STATUS, run ? hmUI.anim_status.START : hmUI.anim_status.STOP);
+  } catch (e) {}
 }
 
 Page(
@@ -180,12 +201,10 @@ Page(
       t0: 0,
       lastDuration: 0,
       timers: {},
-      loop: null,
-      loopMode: {},
       spinAngle: -90,
-      progress: 0,
       breathToken: 0,
       breathAnim: null,
+      voice: { size: 0, t: 0, ema: 0, level: -1 },
     },
 
     onInit() {
@@ -202,107 +221,70 @@ Page(
         if (typeof hmUI.setStatusBarVisible === "function") hmUI.setStatusBarVisible(false);
       } catch (e) {}
 
-      // --- Calque principal ---
-      ui.clock = text({ x: 0, y: 12, w: W, h: 36, text_size: 26, color: COL.muted, text: nowHHMM() });
+      // --- Calque principal (du fond vers le dessus) ---
+      ui.clock = text({ x: 0, y: S(12), w: W, h: S(36), text_size: S(26), color: COL.muted, text: nowHHMM() });
 
-      ui.glow = hmUI.createWidget(hmUI.widget.IMG, {
-        x: CX - GLOW / 2,
-        y: CY - GLOW / 2,
-        w: GLOW,
-        h: GLOW,
-        src: "glow_idle.png",
+      ui.glow = img(CX - GLOW / 2, CY - GLOW / 2, GLOW, "glow_idle.png");
+      // Orbe fixe : visible pour les états sans animation, et filet de sécurité sous l'animation.
+      ui.orb = img(CX - FRAME / 2, CY - FRAME / 2, FRAME, "orb_idle.png");
+      ui.anims = {};
+      Object.keys(ANIM_FPS).forEach((name) => {
+        ui.anims[name] = hmUI.createWidget(hmUI.widget.IMG_ANIM, {
+          x: CX - FRAME / 2,
+          y: CY - FRAME / 2,
+          anim_path: "anim",
+          anim_prefix: name,
+          anim_ext: "png",
+          anim_fps: ANIM_FPS[name],
+          anim_size: ANIM_FRAMES,
+          repeat_count: 0,
+          anim_status: hmUI.anim_status.STOP,
+        });
+        ui.anims[name].setProperty(hmUI.prop.VISIBLE, false);
       });
-      ui.spinner = hmUI.createWidget(hmUI.widget.ARC, {
-        x: CX - SPIN_R,
-        y: CY - SPIN_R,
-        w: SPIN_R * 2,
-        h: SPIN_R * 2,
-        radius: SPIN_R,
-        start_angle: -90,
-        end_angle: -90,
-        line_width: 6,
-        color: COL.spinner,
-      });
-      ui.orb = hmUI.createWidget(hmUI.widget.IMG, {
-        x: CX - ORB / 2,
-        y: CY - ORB / 2,
-        w: ORB,
-        h: ORB,
-        src: "orb_idle.png",
-      });
-      ui.icon = hmUI.createWidget(hmUI.widget.IMG, {
-        x: CX - ICONS.mic / 2,
-        y: CY - ICONS.mic / 2,
-        w: ICONS.mic,
-        h: ICONS.mic,
-        src: "mic.png",
-      });
-      ui.bars = [];
-      for (let i = 0; i < BARS; i++) {
-        ui.bars.push(
-          hmUI.createWidget(hmUI.widget.FILL_RECT, {
-            x: CX - (BARS * BAR_W + (BARS - 1) * BAR_GAP) / 2 + i * (BAR_W + BAR_GAP),
-            y: CY - 20,
-            w: BAR_W,
-            h: 40,
-            radius: BAR_W / 2,
-            color: COL.white,
-          })
-        );
-      }
-      ui.dots = [0, 1, 2].map((i) =>
-        hmUI.createWidget(hmUI.widget.CIRCLE, { center_x: CX - 32 + i * 32, center_y: CY, radius: 10, color: COL.white, alpha: 255 })
-      );
+      ui.spinner = hmUI.createWidget(hmUI.widget.ARC, this.spinnerProps(-90, -90));
+      ui.icon = img(CX - ICONS.mic / 2, CY - ICONS.mic / 2, ICONS.mic, "mic.png");
 
-      ui.primary = text({ x: 16, y: Y_PRIMARY, w: W - 32, h: 56, text_size: 32, font: FONT_SEMI });
-      ui.timer = text({ x: 0, y: Y_TIMER, w: W, h: 68, text_size: 56, font: FONT_SEMI });
-      ui.secondary = text({
-        x: 24,
-        y: Y_SECONDARY,
-        w: W - 48,
-        h: 58,
-        text_size: 23,
-        color: COL.muted,
-        align_v: hmUI.align.TOP,
-        text_style: hmUI.text_style.WRAP,
-      });
+      ui.primary = text({ x: S(16), y: Y_PRIMARY, w: W - S(32), h: S(54), text_size: S(34), font: FONT_SEMI });
+      ui.timer = text({ x: 0, y: Y_TIMER, w: W, h: S(68), text_size: S(56), font: FONT_SEMI });
+      ui.secondary = text({ x: S(24), y: Y_SECONDARY, w: W - S(48), h: S(34), text_size: S(23), color: COL.muted });
 
       ui.lastPill = hmUI.createWidget(hmUI.widget.FILL_RECT, {
-        x: CX - 120,
-        y: Y_PILL + 6,
-        w: 240,
-        h: 50,
-        radius: 25,
+        x: CX - S(120),
+        y: Y_PILL + S(6),
+        w: S(240),
+        h: S(50),
+        radius: S(25),
         color: COL.pill,
       });
-      ui.lastText = text({ x: CX - 120, y: Y_PILL + 6, w: 240, h: 50, text_size: 22, color: COL.soft, text: "Dernière réponse" });
-      ui.retryPill = hmUI.createWidget(hmUI.widget.IMG, { x: CX - 134, y: Y_PILL - 4, w: 268, h: 64, src: "pill_reply.png" });
-      ui.retryText = text({ x: CX - 134, y: Y_PILL - 4, w: 268, h: 64, text_size: 28, font: FONT_SEMI, text: "Réessayer" });
+      ui.lastText = text({ x: CX - S(120), y: Y_PILL + S(6), w: S(240), h: S(50), text_size: S(22), color: COL.soft, text: "Dernière réponse" });
+      ui.retryPill = hmUI.createWidget(hmUI.widget.IMG, { x: CX - S(134), y: Y_PILL - S(4), w: S(268), h: S(64), src: "pill_reply.png" });
+      ui.retryText = text({ x: CX - S(134), y: Y_PILL - S(4), w: S(268), h: S(64), text_size: S(28), font: FONT_SEMI, text: "Réessayer" });
 
       // --- Calque « réponse » (au-dessus de tout) ---
       ui.rBg = hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: W, h: H, color: 0x000000 });
-      ui.rDot = hmUI.createWidget(hmUI.widget.CIRCLE, { center_x: 34, center_y: 40, radius: 7, color: COL.green });
-      ui.rTitle = text({ x: 50, y: 22, w: 220, h: 36, text_size: 26, font: FONT_SEMI, color: COL.green, align_h: hmUI.align.LEFT, text: "Réponse" });
-      ui.rTime = text({ x: W - 150, y: 22, w: 126, h: 36, text_size: 26, color: COL.muted, align_h: hmUI.align.RIGHT });
-      this.rBox = { x: 28, y: 76, w: W - 56, h: Y_PILL - 76 - 18 };
+      ui.rDot = hmUI.createWidget(hmUI.widget.CIRCLE, { center_x: S(34), center_y: S(40), radius: S(7), color: COL.green });
+      ui.rTitle = text({ x: S(50), y: S(22), w: S(220), h: S(36), text_size: S(26), font: FONT_SEMI, color: COL.green, align_h: hmUI.align.LEFT, text: "Réponse" });
+      ui.rTime = text({ x: W - S(150), y: S(22), w: S(126), h: S(36), text_size: S(26), color: COL.muted, align_h: hmUI.align.RIGHT });
+      this.rBox = { x: S(28), y: S(76), w: W - S(56), h: Y_PILL - S(76) - S(18) };
       ui.rBody = text({
         x: this.rBox.x,
         y: this.rBox.y,
         w: this.rBox.w,
         h: this.rBox.h,
-        text_size: 40,
+        text_size: S(40),
         align_h: hmUI.align.LEFT,
         align_v: hmUI.align.TOP,
         text_style: hmUI.text_style.WRAP,
-        line_space: 6,
+        line_space: S(6),
       });
-      ui.rPill = hmUI.createWidget(hmUI.widget.IMG, { x: CX - 134, y: Y_PILL - 4, w: 268, h: 64, src: "pill_reply.png" });
-      ui.rMic = hmUI.createWidget(hmUI.widget.IMG, { x: CX - 78, y: Y_PILL + 13, w: 30, h: 30, src: "mic_s.png" });
-      ui.rPillText = text({ x: CX - 40, y: Y_PILL - 4, w: 170, h: 64, text_size: 28, font: FONT_SEMI, align_h: hmUI.align.LEFT, text: "Répondre" });
+      ui.rPill = hmUI.createWidget(hmUI.widget.IMG, { x: CX - S(134), y: Y_PILL - S(4), w: S(268), h: S(64), src: "pill_reply.png" });
+      ui.rMic = hmUI.createWidget(hmUI.widget.IMG, { x: CX - S(78), y: Y_PILL + S(13), w: S(30), h: S(30), src: "mic_s.png" });
+      ui.rPillText = text({ x: CX - S(40), y: Y_PILL - S(4), w: S(170), h: S(64), text_size: S(28), font: FONT_SEMI, align_h: hmUI.align.LEFT, text: "Répondre" });
       this.overlayWidgets = [ui.rBg, ui.rDot, ui.rTitle, ui.rTime, ui.rBody, ui.rPill, ui.rMic, ui.rPillText];
 
       // --- Interactions ---
-      const orbTargets = [ui.glow, ui.orb, ui.icon, ui.spinner].concat(ui.bars, ui.dots);
+      const orbTargets = [ui.glow, ui.orb, ui.icon, ui.spinner].concat(Object.values(ui.anims));
       orbTargets.forEach((w) => {
         w.addEventListener(hmUI.event.CLICK_DOWN, () => this.onPressDown());
         w.addEventListener(hmUI.event.CLICK_UP, () => this.onPressUp());
@@ -340,8 +322,8 @@ Page(
         clock && clock.offPerMinute && clock.offPerMinute();
       } catch (e) {}
       Object.keys(this.state.timers).forEach((k) => this.clearTimer(k));
-      this.stopLoop();
       this.stopBreath();
+      Object.values(ui.anims || {}).forEach((w) => animControl(w, false));
       if (this.state.recorder) {
         try {
           this.state.recorder.stop();
@@ -367,42 +349,6 @@ Page(
       delete this.state.timers[name];
     },
 
-    // Boucle unique (~14 i/s) pour les barres, les points et le spinner.
-    startLoop() {
-      if (this.state.loop) return;
-      this.state.loop = setInterval(() => this.frame(), 70);
-    },
-
-    stopLoop() {
-      if (this.state.loop) clearInterval(this.state.loop);
-      this.state.loop = null;
-    },
-
-    frame() {
-      const m = this.state.loopMode;
-      const t = Date.now() / 1000;
-      if (m.bars) {
-        for (let i = 0; i < BARS; i++) {
-          const a = Math.abs(Math.sin(t * (5.1 + i * 1.7) + i * 1.3));
-          const b = Math.abs(Math.sin(t * (2.3 + i * 0.9) + i * 2.1));
-          const env = i === 2 ? 1 : i === 1 || i === 3 ? 0.85 : 0.62;
-          const h = Math.round(26 + 78 * env * (0.55 * a + 0.45 * b));
-          ui.bars[i].setProperty(hmUI.prop.MORE, { y: CY - Math.round(h / 2), h });
-        }
-      }
-      if (m.dots) {
-        for (let i = 0; i < 3; i++) {
-          const v = Math.max(0, Math.sin(t * 5 - i * 0.9));
-          ui.dots[i].setProperty(hmUI.prop.MORE, { alpha: Math.round(70 + 185 * v) });
-        }
-      }
-      if (m.spin) {
-        this.state.spinAngle = (this.state.spinAngle + 21) % 360;
-        const a = this.state.spinAngle;
-        ui.spinner.setProperty(hmUI.prop.MORE, { start_angle: a, end_angle: a + 100 });
-      }
-    },
-
     // Respiration du halo : animation native de transparence, aller-retour.
     breathe(period) {
       this.stopBreath();
@@ -420,16 +366,16 @@ Page(
           });
         } catch (e) {}
       };
-      half(255, 120);
+      half(255, 130);
     },
 
     stopBreath() {
       this.state.breathToken++;
-      const id = this.state.breathAnim;
+      const animId = this.state.breathAnim;
       this.state.breathAnim = null;
-      if (id != null) {
+      if (animId != null) {
         try {
-          ui.glow.setProperty(hmUI.prop.ANIM_STATUS, { anim_id: id, anim_status: hmUI.anim_status.STOP });
+          ui.glow.setProperty(hmUI.prop.ANIM_STATUS, { anim_id: animId, anim_status: hmUI.anim_status.STOP });
         } catch (e) {}
       }
       try {
@@ -439,45 +385,85 @@ Page(
 
     // ======================= Apparence =======================
 
+    spinnerProps(start, end) {
+      return {
+        x: CX - SPIN_R,
+        y: CY - SPIN_R,
+        w: SPIN_R * 2,
+        h: SPIN_R * 2,
+        radius: SPIN_R,
+        start_angle: start,
+        end_angle: end,
+        line_width: S(6),
+        color: COL.spinner,
+      };
+    },
+
     setLook(name) {
       const look = LOOK[name];
-      if (this.state.look !== name) {
-        this.state.look = name;
-        ui.glow.setProperty(hmUI.prop.MORE, { src: "glow_" + look.img + ".png" });
-        ui.orb.setProperty(hmUI.prop.MORE, { src: "orb_" + look.img + ".png" });
-        this.breathe(look.breathe);
+      const prev = this.state.look;
+      this.state.look = name;
+      if (!prev || LOOK[prev].glow !== look.glow) ui.glow.setProperty(hmUI.prop.MORE, { src: "glow_" + look.glow + ".png" });
+      if (!prev || LOOK[prev].orb !== look.orb) ui.orb.setProperty(hmUI.prop.MORE, { src: "orb_" + look.orb + ".png" });
+      if (!prev || LOOK[prev].anim !== look.anim) {
+        Object.keys(ui.anims).forEach((k) => {
+          const on = k === look.anim;
+          ui.anims[k].setProperty(hmUI.prop.VISIBLE, on);
+          animControl(ui.anims[k], on);
+        });
       }
+      if (prev !== name) this.breathe(look.breathe);
       if (look.icon) {
         const s = ICONS[look.icon];
         ui.icon.setProperty(hmUI.prop.MORE, { x: CX - s / 2, y: CY - s / 2, w: s, h: s, src: look.icon + ".png" });
       }
       show([ui.icon], !!look.icon);
-      show(ui.bars, !!look.bars);
-      show(ui.dots, !!look.dots);
       show([ui.spinner], !!look.spinner);
-      this.state.loopMode = { bars: !!look.bars, dots: !!look.dots, spin: false };
+      this.clearTimer("spin");
       if (look.spinner) this.setProgress(0);
-      if (look.bars || look.dots) this.startLoop();
-      else this.stopLoop();
+      this.state.voice.level = -1;
     },
 
-    // Spinner en mode « progression » (0..1).
+    // Anneau en mode « progression » (0..1).
     setProgress(p) {
-      this.state.loopMode.spin = false;
+      this.clearTimer("spin");
       const end = -90 + Math.round(360 * Math.max(0, Math.min(1, p)));
-      ui.spinner.setProperty(hmUI.prop.MORE, { start_angle: -90, end_angle: Math.max(end, -89) });
+      ui.spinner.setProperty(hmUI.prop.MORE, this.spinnerProps(-90, Math.max(end, -88)));
     },
 
-    // Spinner en mode « rotation » (attente).
+    // Anneau en mode « rotation » (attente de la destination).
     spin() {
-      this.state.loopMode.spin = true;
-      this.startLoop();
+      const step = () => {
+        this.state.spinAngle = (this.state.spinAngle + 24) % 360;
+        const a = this.state.spinAngle;
+        ui.spinner.setProperty(hmUI.prop.MORE, this.spinnerProps(a, a + 110));
+        this.setTimer("spin", step, 70);
+      };
+      step();
+    },
+
+    // Halo qui suit la voix : le fichier Opus grossit plus vite quand on parle que dans le silence.
+    updateVoiceGlow() {
+      const v = this.state.voice;
+      const now = Date.now();
+      const size = fileSize();
+      if (v.t && now > v.t) {
+        const rate = ((size - v.size) * 1000) / (now - v.t); // octets/s
+        v.ema = v.ema * 0.55 + Math.max(0, rate) * 0.45;
+      }
+      v.size = size;
+      v.t = now;
+      const level = v.ema > 2300 ? 2 : v.ema > 1100 ? 1 : 0;
+      if (level !== v.level) {
+        v.level = level;
+        ui.glow.setProperty(hmUI.prop.MORE, { src: "glow_rec" + level + ".png" });
+      }
     },
 
     setPrimary(str, color) {
       show([ui.timer], false);
       show([ui.primary], true);
-      const size = fitLine(str, W - 32, [36, 34, 32, 30, 28, 26], "semibold");
+      const size = fitLine(str, W - S(32), [S(36), S(34), S(32), S(30), S(28), S(26)], "semibold");
       ui.primary.setProperty(hmUI.prop.MORE, { text: str, text_size: size, color: color || COL.white });
     },
 
@@ -507,7 +493,7 @@ Page(
 
     idleSecondary() {
       const c = this.state.cfg;
-      if (!c.hasUrl) return ["Destination à configurer dans l'app Zepp", COL.amber];
+      if (!c.hasUrl) return ["Destination à configurer (app Zepp)", COL.amber];
       if (c.trigger === "key") return ["Changer de bouton", COL.soft];
       return [c.host || "", COL.muted];
     },
@@ -520,7 +506,7 @@ Page(
       if (s.cfg.trigger === "key" && s.learnedKey == null) s.learning = true;
       if (s.learning) {
         this.setPrimary("Quel bouton ?", COL.white);
-        this.setSecondary("Appuie sur le bouton de la montre à utiliser", COL.soft);
+        this.setSecondary("Appuie sur le bouton à utiliser", COL.soft);
         this.setPills(null);
         return;
       }
@@ -584,22 +570,16 @@ Page(
 
     onReplyPillDown() {
       this.state.pressing = true;
-      if (this.state.cfg.mode === "hold") {
-        // On reste sur l'écran réponse pendant l'appui : la pastille affiche l'enregistrement.
-        this.start();
-      }
+      // En maintien, on reste sur l'écran réponse pendant l'appui : la pastille affiche le chrono.
+      if (this.state.cfg.mode === "hold") this.start();
     },
 
     onReplyPillUp() {
       if (!this.state.pressing) return;
       this.state.pressing = false;
-      if (this.state.cfg.mode === "hold") {
-        this.closeOverlay(true);
-        this.stop();
-      } else {
-        this.closeOverlay(true);
-        this.start();
-      }
+      this.closeOverlay(true);
+      if (this.state.cfg.mode === "hold") this.stop();
+      else this.start();
     },
 
     onSecondaryTap() {
@@ -667,7 +647,7 @@ Page(
           permissions: [MIC_PERMISSION],
           callback: (res) => {
             if (res && res[0] === 2) onGranted();
-            else this.showError("Micro refusé", "Autorise le micro pour Voix Agent.");
+            else this.showError("Micro refusé", "Autorise le micro pour Voix Agent");
           },
         });
         if (r === 1 || r === 2) onGranted();
@@ -690,6 +670,7 @@ Page(
       s.recorder = rec;
       s.phase = "recording";
       s.t0 = Date.now();
+      s.voice = { size: 0, t: 0, ema: 0, level: -1 };
       this.clearTimer("flash");
       vibrate(VIBRATOR_SCENE_SHORT_STRONG);
       pauseDropWristScreenOff({ duration: 0 });
@@ -703,7 +684,8 @@ Page(
         const label = fmtTimer(Date.now() - s.t0);
         this.setTimerText(label);
         if (s.overlay) ui.rPillText.setProperty(hmUI.prop.TEXT, "• " + label);
-        this.setTimer("tick", tick, 250);
+        this.updateVoiceGlow();
+        this.setTimer("tick", tick, 200);
       };
       tick();
       this.setTimer("max", () => this.stop(), maxMs);
@@ -754,7 +736,7 @@ Page(
       try {
         bytes = readAudio();
       } catch (e) {
-        return this.showResult({ state: "error", reply: "Lecture audio impossible" });
+        return this.showError("Audio introuvable", "Réessaie l'enregistrement");
       }
       const sid = Date.now() + "-" + Math.floor(Math.random() * 1e4);
       const total = Math.ceil(bytes.length / CHUNK_BYTES);
@@ -781,7 +763,7 @@ Page(
         const res = await this.request({ method: "audio.end", params: { id: sid } }, { timeout: 15000 });
         this.showResult(res);
       } catch (e) {
-        this.showResult({ state: "error", reply: "Téléphone injoignable. Ouvre l'app Zepp et réessaie." });
+        this.showError("Téléphone injoignable", "Ouvre l'app Zepp et réessaie");
       }
     },
 
@@ -835,7 +817,8 @@ Page(
       const s = this.state;
       s.overlay = true;
       const b = this.rBox;
-      const size = fitBlock(reply.text, b.w, b.h, [52, 48, 44, 40, 37, 34, 31, 28], "medium", 6);
+      const sizes = [52, 48, 44, 40, 37, 34, 31, 28].map(S);
+      const size = fitBlock(reply.text, b.w, b.h, sizes, "medium", S(6));
       ui.rTime.setProperty(hmUI.prop.TEXT, reply.time || "");
       ui.rPillText.setProperty(hmUI.prop.TEXT, "Répondre");
       ui.rBody.setProperty(hmUI.prop.MORE, { text: reply.text, text_size: size });
@@ -845,7 +828,7 @@ Page(
         ui.rBody.setProperty(hmUI.prop.ANIM, {
           anim_steps: [
             { anim_rate: "easeout", anim_duration: 380, anim_from: 0, anim_to: 255, anim_prop: hmUI.prop.ALPHA },
-            { anim_rate: "easeout", anim_duration: 380, anim_from: b.y + 26, anim_to: b.y, anim_prop: hmUI.prop.Y },
+            { anim_rate: "easeout", anim_duration: 380, anim_from: b.y + S(26), anim_to: b.y, anim_prop: hmUI.prop.Y },
           ],
           anim_fps: 25,
         });
