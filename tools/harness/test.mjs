@@ -65,12 +65,12 @@ const [clock, glow, orb, animIdle, animRec, animThink, spinner, icon, primary, t
 const fsMock = await import("./mocks/fs.js");
 const anims = { idle: animIdle, rec: animRec, think: animThink };
 const playing = () => Object.keys(anims).filter((k) => vis(anims[k]) && anims[k].props.running);
-const centered = (w) => w.props.x + w.props.w / 2 === 216 && w.props.y + w.props.h / 2 === 208;
+const centered = (w) => w.props.x + w.props.w / 2 === 216 && w.props.y + w.props.h / 2 === 200;
 
 ok(globalThis.__statusBar === false, "barre système masquée");
 ok(clock.props.text === "09:05", "horloge 09:05");
 ok(centered(glow) && centered(orb) && centered(icon), "halo, orbe et icône centrés sur le même point");
-ok(animIdle.props.x + 117 === 216 && animIdle.props.y + 117 === 208, "animations centrées");
+ok(animIdle.props.x + 130 === 216 && animIdle.props.y + 130 === 200, "animations centrées (taille déclarée = fichier source 260)");
 ok(primary.props.text === "Maintiens pour parler" && vis(primary), "repos : « Maintiens pour parler »");
 ok(secondary.props.text === "n8nprod.open-s.fr", "repos : hôte de destination affiché");
 ok(playing().join() === "idle", "repos : seule l'animation « repos » tourne");

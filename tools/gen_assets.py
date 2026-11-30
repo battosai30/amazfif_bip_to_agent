@@ -20,9 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "app", "assets", "gt.s")
 TAU = 2 * math.pi
 
-# L'outil Zepp réduit les images de designWidth (480) à la largeur de l'écran (432), soit x0,9.
-# Les visuels sont donc dessinés 10/9 plus grands, en multiples de 10, pour tomber pile après réduction :
-#   orbe 260 -> 234 px, halo 400 -> 360, micro 80 -> 72, coche/alerte 100 -> 90, pastille 300x70 -> 270x63.
+# Sur la montre, l'app est affichée réduite x0,9 et l'outil Zepp réduit les images x0,9 à la
+# compilation (designWidth 480). Le code de la page déclare donc la taille de CES fichiers sources :
+#   orbe 260, halo 400, micro 80, coche/alerte 100, pastille 300x70, petit micro 30 (multiples de 10).
 FRAME = 260  # côté d'une image d'orbe (avant réduction)
 R0 = 116  # rayon de l'orbe dans l'image (~104 px sur la montre)
 GLOW = 400  # côté d'un halo (avant réduction)

@@ -24,25 +24,27 @@ const MIC_PERMISSION = "device:os.mic";
 const FONT_MED = "fonts/Inter-Medium.ttf";
 const FONT_SEMI = "fonts/Inter-SemiBold.ttf";
 
-// ---------- Géométrie en pixels écran (maquette 432 px de large) ----------
-// designWidth = 480 dans app.json : l'outil Zepp réduit les images x0,9 à la compilation,
-// elles sont dessinées 10/9 plus grandes (voir tools/gen_assets.py) et arrivent aux tailles ci-dessous.
+// ---------- Géométrie (unités de l'app, 432 x 514) ----------
+// Mesuré sur la montre : l'affichage de l'app est réduit x0,9 (boîtes, textes, formes), et l'outil Zepp
+// réduit aussi les images x0,9 à la compilation (designWidth 480). Pour que tout reste aligné, le code
+// déclare pour chaque image la TAILLE DU FICHIER SOURCE (voir tools/gen_assets.py).
 const K = W / 432;
 const S = (v) => Math.round(v * K);
 const CX = Math.round(W / 2);
-const CY = Math.round(H * 0.405);
-const FRAME = S(234); // images d'orbe (fixes et animées)
-const GLOW = S(360);
-const SPIN_R = S(118);
-const ICONS = { mic: S(72), check: S(90), alert: S(90) };
-const PILL_W = S(270);
-const PILL_H = S(63);
+const CY = Math.round(H * 0.39);
+const FRAME = S(260); // images d'orbe (fixes et animées)
+const GLOW = S(400);
+const SPIN_R = S(130);
+const ICONS = { mic: S(80), check: S(100), alert: S(100) };
+const PILL_W = S(300);
+const PILL_H = S(70);
+const MIC_S = S(30);
 const t = (key) => getText(key);
 
-const Y_PRIMARY = CY + S(126);
-const Y_TIMER = CY + S(114);
-const Y_SECONDARY = Y_PRIMARY + S(54);
-const Y_PILL = H - S(70);
+const Y_PRIMARY = CY + S(134);
+const Y_TIMER = CY + S(122);
+const Y_SECONDARY = Y_PRIMARY + S(52);
+const Y_PILL = H - S(72);
 
 const COL = {
   white: 0xffffff,
@@ -285,8 +287,8 @@ Page(
         line_space: S(6),
       });
       ui.rPill = hmUI.createWidget(hmUI.widget.IMG, { x: CX - PILL_W / 2, y: Y_PILL - S(4), w: PILL_W, h: PILL_H, src: "pill_reply.png" });
-      ui.rMic = hmUI.createWidget(hmUI.widget.IMG, { x: CX - S(80), y: Y_PILL + S(14), w: S(27), h: S(27), src: "mic_s.png" });
-      ui.rPillText = text({ x: CX - S(44), y: Y_PILL - S(4), w: S(176), h: PILL_H, text_size: S(28), font: FONT_SEMI, align_h: hmUI.align.LEFT, text: t("reply_button") });
+      ui.rMic = hmUI.createWidget(hmUI.widget.IMG, { x: CX - S(88), y: Y_PILL - S(4) + (PILL_H - MIC_S) / 2, w: MIC_S, h: MIC_S, src: "mic_s.png" });
+      ui.rPillText = text({ x: CX - S(48), y: Y_PILL - S(4), w: S(190), h: PILL_H, text_size: S(28), font: FONT_SEMI, align_h: hmUI.align.LEFT, text: t("reply_button") });
       this.overlayWidgets = [ui.rBg, ui.rDot, ui.rTitle, ui.rTime, ui.rBody, ui.rPill, ui.rMic, ui.rPillText];
 
       // --- Interactions ---

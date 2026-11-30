@@ -79,9 +79,10 @@ Règles :
 - Écran réponse dédié : police Inter embarquée, taille choisie par `fit.js` (table de largeurs
   générée par `tools/gen_metrics.py`) pour remplir l'écran sans déborder.
 - Visuels générés par `tools/gen_assets.py` (réduction 256 couleurs tramée : la montre stocke les PNG
-  transparents en TGA palette 8 bits). `designWidth: 480` : positions en pixels écran, et l'outil Zepp
-  réduit les images x0,9 — elles sont donc dessinées 10/9 plus grandes (multiples de 10).
-  (Avec `designWidth: 432`, la montre réduisait au contraire positions et textes x0,9 mais pas les images.)
+  transparents en TGA palette 8 bits). `designWidth: 480`. Mesuré sur captures d'écran : la montre affiche l'app réduite
+  (x0,9 en largeur, ~x0,88 en hauteur ; boîtes, textes et formes), et l'outil Zepp réduit les images x0,9
+  à la compilation. Le code déclare donc pour chaque image la taille du fichier source (orbe 260,
+  halo 400…) : boîte et image sont réduites ensemble et restent centrées.
 - Langues : fr, en, de, es, it (`page/i18n`, `setting/i18n`), anglais par défaut.
 - Scénarios testés par `tools/harness` (modules Zepp simulés, 58 vérifications).
 

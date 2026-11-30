@@ -53,8 +53,8 @@ du système ; anglais par défaut. La langue est transmise à la destination (`l
   `pip install pillow numpy && python3 tools/gen_assets.py`.
   La montre affiche les PNG transparents en **palette 256 couleurs** : le script réduit lui-même
   chaque image à 256 couleurs avec tramage (aucun palier visible).
-- `designWidth` = 480 : l'outil Zepp réduit les images x0,9 pour la Bip Max ; le générateur les dessine
-  donc 10/9 plus grandes pour qu'elles arrivent pile à la bonne taille.
+- `designWidth` = 480. La montre affiche l'app réduite x0,9 et l'outil Zepp réduit les images x0,9 :
+  le code déclare donc pour chaque image la taille de son fichier source (orbe 260, halo 400, etc.).
 - Police **Inter** (SIL Open Font License, voir `fonts-license/Inter-OFL.txt`), réduite aux
   caractères latins / français. Table de largeurs pour l'ajustement du texte :
   `pip install fonttools && python3 tools/gen_metrics.py`
