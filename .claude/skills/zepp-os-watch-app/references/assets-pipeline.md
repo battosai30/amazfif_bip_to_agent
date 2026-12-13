@@ -6,7 +6,7 @@
 - Un dégradé riche réduit naïvement à 256 couleurs fait des **paliers** visibles. Donc :
   - pré-réduire soi-même à ≤ 256 couleurs RGBA avec **tramage Floyd–Steinberg** (palette MEDIANCUT de
     l'intérieur opaque, bord semi-transparent ramené à quelques teintes × 3 niveaux d'alpha) —
-    voir `quantize256()` dans `tools/gen_assets.py` ;
+    voir `quantize256()` dans `scripts/gen_assets.py` ;
   - halos d'une seule teinte : RGB constant + canal alpha seul (≤ 256 valeurs, aucun palier) ;
   - icônes blanches avec ombre : postériser gris × alpha sur 16 niveaux chacun.
 - Vérifier : aucune image > 256 couleurs (`Image.getcolors`).
@@ -29,7 +29,7 @@
 - Animer en JS : `setTimeout` en chaîne (fonctionne, chrono observé) ; une boucle ~70 ms max.
 
 ## Générateurs du dépôt
-- `tools/gen_assets.py` (Pillow + numpy) : orbes « aurore » (blobs gaussiens, tourbillon, filaments,
+- `scripts/gen_assets.py` (Pillow + numpy) : orbes « aurore » (blobs gaussiens, tourbillon, filaments,
   profondeur, liseré, reflet), halos, icônes, pastille, icône d'app 248 px.
-- `tools/gen_metrics.py` (fontTools) : largeurs des glyphes Inter → `metrics.js` pour ajuster le texte.
+- `scripts/gen_metrics.py` (fontTools) : largeurs des glyphes Inter → `metrics.js` pour ajuster le texte.
 - Toujours produire une **maquette / GIF** avec les vraies images avant de livrer (montrer à l'utilisateur).

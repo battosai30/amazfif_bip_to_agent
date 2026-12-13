@@ -31,7 +31,7 @@ rec.start(); /* … */ rec.stop();
 - Heure : `new Time()` (`@zos/sensor`) `.getHours() .getMinutes() .onPerMinute(cb)`.
 - Stockage : `localStorage.setItem/getItem(key, défaut)` (`@zos/storage`).
 - Mesure de texte système : `getTextLayout(text, { text_size, text_width, wrapped })` (ignore les polices
-  personnalisées ⇒ table de largeurs maison, cf. `app/page/gt/home/fit.js`).
+  personnalisées ⇒ table de largeurs maison, cf. `examples/voix-agent/page/fit.js`).
 - Widgets utiles : TEXT (`font`, `line_space`, `text_style` WRAP/ELLIPSIS), IMG (`alpha`, `auto_scale`),
   CIRCLE (`alpha`), ARC (0° = 3 h), FILL_RECT (`radius`), IMG_ANIM.
 - Caractères : vérifier que chaque caractère affiché existe dans la police embarquée (« ✓ », « ● »,

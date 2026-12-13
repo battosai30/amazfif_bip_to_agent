@@ -3,7 +3,7 @@
 Impossible de compiler ou d'exécuter sur la montre depuis l'environnement : multiplier les garde-fous.
 
 1. **Syntaxe** : copier chaque fichier en `.mjs` et `node --check`.
-2. **Banc d'essai** `tools/harness` (`npm install && npm test`) : esbuild remplace `@zos/*` et ZML par des
+2. **Banc d'essai** `scripts/harness` (`npm install && npm test`) : esbuild remplace `@zos/*` et ZML par des
    mocks **stricts** (exception si constante/option `undefined`, IMG_ANIM sans paramètre requis, mauvais
    type pour `ANIM_STATUS`), horloge et minuteries simulées. Scénarios : maintien/bascule, boutons,
    réponse, erreur, réessai, attente, durée max, trop court, langues, clés de traduction.

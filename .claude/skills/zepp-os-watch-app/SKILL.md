@@ -5,8 +5,8 @@ description: Développer une mini-app Zepp OS (montres Amazfit, en particulier B
 
 # Coder une app Zepp OS (Amazfit Bip Max)
 
-Ce skill condense ce qui a été appris en construisant « Voix Agent » (ce dépôt : `app/`, `mic-test/`,
-`tools/`). Chaque point indique s'il est **[vérifié montre]** (observé sur la vraie Bip Max),
+Ce skill condense ce qui a été appris en construisant « Voix Agent » (message vocal montre → agent IA).
+Le code de référence est dans `examples/voix-agent/` (page montre, Side Service, Réglages, contrat HTTP). Chaque point indique s'il est **[vérifié montre]** (observé sur la vraie Bip Max),
 **[doc]** (documentation officielle docs.zepp.com) ou **[à confirmer]**.
 
 ## Règles d'or
@@ -18,7 +18,7 @@ Ce skill condense ce qui a été appris en construisant « Voix Agent » (ce dé
 2. **Les types `@zeppos/device-types` sont incomplets** (pas de `@zos/media`, `setStatusBarVisible`,
    `getTextLayout`, `anim_status`…). En cas d'absence, vérifier la doc avant de conclure qu'une API n'existe pas.
 3. **On ne peut pas compiler ici** (lancer zeus/zpm a été refusé dans cet environnement) : vérifier
-   par `node --check`, par le banc d'essai `tools/harness` et par des maquettes Pillow, puis demander
+   par `node --check`, par le banc d'essai `scripts/harness` et par des maquettes Pillow, puis demander
    une **capture d'écran** (et non une photo) à l'utilisateur.
 4. **Avant d'analyser une capture, vérifier que la bonne version tourne** : comparer pixel à pixel avec
    la capture précédente (`scripts/compare_screenshots.py`). Un écran identique = ancienne build installée
@@ -48,4 +48,13 @@ Ce skill condense ce qui a été appris en construisant « Voix Agent » (ce dé
 | `references/settings-and-i18n.md` | Page Réglages (app Zepp), traductions `.po`, polices |
 | `references/testing.md` | Banc d'essai Node (mocks stricts), maquettes, vérifications avant livraison |
 
-Scripts : `scripts/measure_screenshot.py` (centre/rayon de l'orbe, boîtes), `scripts/compare_screenshots.py`.
+## Fichiers embarqués
+
+| Fichier | Rôle |
+|---|---|
+| `examples/voix-agent/` | App complète de référence : `page/index.page.js` (UI, enregistrement, envoi par morceaux), `page/fit.js` (ajustement du texte), `app-side/index.js` (webhook, polling), `setting/index.js`, `app.json`, `ARCHITECTURE.md` |
+| `scripts/gen_assets.py <assets/gt.s>` | Génère orbes animées, halos, icônes, pastille (256 couleurs tramées) |
+| `scripts/gen_metrics.py <fonts> <metrics.js>` | Table de largeurs d'une police pour `fit.js` |
+| `scripts/harness/` | Banc d'essai Node : mocks stricts `@zos/*` + ZML, minuteries simulées (`APP_DIR=… npm test`) |
+| `scripts/measure_screenshot.py` | Mesure orbe / icône / pastille / textes sur une capture |
+| `scripts/compare_screenshots.py` | Vérifie qu'une nouvelle version est bien installée |

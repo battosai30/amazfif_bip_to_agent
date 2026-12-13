@@ -30,7 +30,7 @@ AppSideService(BaseSideService({ onRequest(req, res) { res(null, data); }, onSet
   interrogation périodique ; sinon `{status:"done", reply}` en < 8 s.
 - Ne jamais envoyer de secrets à la montre (config publique sans jeton).
 
-## Contrat v1 (ce dépôt, `docs/ARCHITECTURE.md`)
+## Contrat v1 (`examples/voix-agent/ARCHITECTURE.md`)
 - POST JSON `{ v, id, ts, source, device, lang, audio:{format, encoding, size, duration_ms, data} }`.
 - Réponses : `done`+`reply` (≤ 140 car.), `accepted`+`poll_url`, `error`, tout autre 2xx = « Envoyé ».
 - Erreurs du téléphone en **codes** (`no_url`, `network`, `http`+`status`, `incomplete`, `session`,

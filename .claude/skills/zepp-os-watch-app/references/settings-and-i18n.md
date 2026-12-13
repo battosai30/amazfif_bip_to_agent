@@ -17,12 +17,12 @@
 - `app.json` : `i18n` (nom de l'app par langue) + `defaultLanguage: "en-US"` (repli).
 - Langues faites : fr-FR, en-US, de-DE, es-ES, it-IT. Astuce : clé `lang_code` dans chaque `.po` pour
   connaître la langue (envoyée à la destination dans `lang`).
-- Vérifier automatiquement : chaque clé utilisée existe dans toutes les langues (cf. `tools/harness`).
+- Vérifier automatiquement : chaque clé utilisée existe dans toutes les langues (cf. `scripts/harness`).
 - Garder des phrases courtes (l'allemand est long) et ajuster la taille au lieu de couper.
 
 ## Polices
 - TEXT `font: "fonts/Inter-Medium.ttf"` (chemin relatif au dossier d'assets de la cible) **[doc]**.
 - Inter (OFL) via `npm pack @fontsource/inter` (WOFF) → TTF + sous-ensemble Latin avec fontTools
   (`pyftsubset`, ~45 Ko). Garder la licence dans le dépôt.
-- Ajustement de taille : table de largeurs générée (`tools/gen_metrics.py`), choisir la plus grande taille
+- Ajustement de taille : table de largeurs générée (`scripts/gen_metrics.py`), choisir la plus grande taille
   qui tient (`fit.js` : `fitBlock`, `fitLine`).
