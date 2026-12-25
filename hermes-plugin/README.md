@@ -31,6 +31,8 @@ Avec l'utilisateur qui fait tourner Hermes :
        # public_url: https://montre.exemple.fr   # sinon déduite de Host et X-Forwarded-Proto
    stt:
      language: fr           # Hermes transcrit en anglais par défaut
+     local:
+       model: small         # `base` (défaut) entend « 12 ou 12 » pour « 12 fois 12 » ; +3 s sur 2 cœurs, 800 Mo
    ```
 5. Redémarrer la passerelle Hermes.
 
