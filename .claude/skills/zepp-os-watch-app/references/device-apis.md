@@ -9,6 +9,11 @@ rec.start(); /* … */ rec.stop();
 ```
 - **Permission obligatoire dans `app.json` : `"device:os.mic"`** (absente de la doc ; trouvée via
   l'erreur `PERMISSION DENIED device:os.mic`). Sans elle, `create()` lève l'exception.
+- **Ce n'est pas un fichier `.opus` standard** : suite de `[taille uint32 BE][4 octets][paquet Opus]`, 16 kHz mono
+  (exemple officiel `docs.zepp.com/docs/guides/faq/opus-to-mp3`). À remettre en Ogg avant toute transcription :
+  voir `hermes-plugin/bipwatch/zepp_opus.py` du dépôt Voix Agent.
+- Effacer le fichier (`rmSync({ path })`) avant chaque enregistrement : le Recorder le réécrirait sans le raccourcir
+  (rapporté par un projet tiers), et un message court garderait la fin du précédent.
 - Opus ≈ 15 kbit/s : 5 s ≈ 9,7 Ko. Statut pendant l'enregistrement : `getStatus()` = 2.
 - Halo « qui suit la voix » : mesurer la croissance du fichier (`statSync`) pendant l'enregistrement
   **[à confirmer : dépend de l'écriture progressive]**.

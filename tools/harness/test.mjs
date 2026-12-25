@@ -81,6 +81,7 @@ ok(ui.anims.some((a) => a.w === glow && a.cfg.anim_steps[0].anim_prop === ui.pro
 animIdle.fire(ui.event.CLICK_DOWN); await flush();
 ok(playing().join() === "rec" && orb.props.src === "orb_rec.png", "enregistrement : animation « écoute »");
 ok(!vis(icon), "enregistrement : micro masqué");
+ok((globalThis.__fsRemoved || []).length === 1, "enregistrement : ancien fichier audio effacé avant");
 // voix : le fichier grossit de 600 octets toutes les 200 ms (~3000 o/s)
 for (let i = 0; i < 6; i++) { fsMock.fsState.size += 600; await advance(200); }
 ok(glow.props.src === "glow_rec2.png", "halo au maximum quand on parle (" + glow.props.src + ")");

@@ -1,0 +1,14 @@
+name: bipwatch
+label: Montre Amazfit
+kind: platform
+version: 0.1.0
+description: Canal vocal pour l'app Voix Agent (Amazfit Bip Max). Reçoit l'audio de la montre, renvoie une réponse courte.
+requires_env:
+  - name: BIPWATCH_TOKEN
+    description: "Jeton que l'app envoie dans l'en-tête Authorization: Bearer <jeton> (24 caractères minimum)"
+    prompt: "Jeton de la montre"
+    password: true
+  - name: BIPWATCH_ALLOWED_USERS
+    description: "Identifiant accepté par Hermes pour ce canal. Valeur attendue : montre"
+    prompt: "Utilisateur autorisé (montre)"
+    password: false

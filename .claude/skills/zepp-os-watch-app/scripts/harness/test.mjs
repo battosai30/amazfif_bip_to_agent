@@ -6,9 +6,7 @@ import { fileURLToPath } from "url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 process.chdir(HERE);
 const M = path.join(HERE, "mocks");
-// Dossier de l'app testée : variable APP_DIR (défaut ../../app). Ces scénarios sont ceux de « Voix Agent » :
-// les adapter à la page testée (ordre de création des widgets, textes attendus).
-const APP = process.env.APP_DIR ? path.resolve(process.env.APP_DIR) : path.join(HERE, "..", "..", "app");
+const APP = path.join(HERE, "..", "..", "app");
 await build({
   entryPoints: [APP + "/page/gt/home/index.page.js"], bundle: true, format: "esm", outfile: "out/page.mjs", logLevel: "error",
   alias: { "@zos/ui": M + "/ui.js", "@zos/device": M + "/device.js", "@zos/fs": M + "/fs.js", "@zos/media": M + "/media.js", "@zos/app": M + "/app.js",
@@ -83,6 +81,7 @@ ok(ui.anims.some((a) => a.w === glow && a.cfg.anim_steps[0].anim_prop === ui.pro
 animIdle.fire(ui.event.CLICK_DOWN); await flush();
 ok(playing().join() === "rec" && orb.props.src === "orb_rec.png", "enregistrement : animation « écoute »");
 ok(!vis(icon), "enregistrement : micro masqué");
+ok((globalThis.__fsRemoved || []).length === 1, "enregistrement : ancien fichier audio effacé avant");
 // voix : le fichier grossit de 600 octets toutes les 200 ms (~3000 o/s)
 for (let i = 0; i < 6; i++) { fsMock.fsState.size += 600; await advance(200); }
 ok(glow.props.src === "glow_rec2.png", "halo au maximum quand on parle (" + glow.props.src + ")");

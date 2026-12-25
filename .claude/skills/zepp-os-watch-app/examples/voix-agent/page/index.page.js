@@ -3,7 +3,7 @@
 // anneau d'envoi, et écran de réponse dont la taille de texte s'adapte à la longueur.
 import * as hmUI from "@zos/ui";
 import { getDeviceInfo } from "@zos/device";
-import { statSync, openSync, readSync, closeSync, O_RDONLY } from "@zos/fs";
+import { statSync, openSync, readSync, closeSync, rmSync, O_RDONLY } from "@zos/fs";
 import { create, id, codec } from "@zos/media";
 import { queryPermission, requestPermission } from "@zos/app";
 import { localStorage } from "@zos/storage";
@@ -97,6 +97,13 @@ function fileSize() {
   } catch (e) {
     return 0;
   }
+}
+
+// L'enregistreur réécrit le fichier sans le raccourcir : sans cela, un message court garderait la fin du précédent.
+function removeOldAudio() {
+  try {
+    rmSync({ path: FILE });
+  } catch (e) {}
 }
 
 function readAudio() {
@@ -668,6 +675,7 @@ Page(
     startRecording() {
       let rec;
       try {
+        removeOldAudio();
         rec = create(id.RECORDER);
         rec.setFormat(codec.OPUS, { target_file: "data://" + FILE });
         rec.start();

@@ -86,7 +86,15 @@ Règles :
 - Langues : fr, en, de, es, it (`page/i18n`, `setting/i18n`), anglais par défaut.
 - Scénarios testés par `tools/harness` (modules Zepp simulés, 58 vérifications).
 
+## Destination Hermes
+
+Plugin [`hermes-plugin/`](../hermes-plugin) : la montre devient un canal de Hermes Agent (comme Telegram), sans n8n.
+Il parle le contrat v1, remet l'Opus de la montre en Ogg, et laisse Hermes transcrire.
+
 ## Contraintes connues
+
+- L'enregistrement de la montre n'est **pas** un `.opus` standard : paquets précédés de 8 octets, 16 kHz mono.
+  La destination doit le convertir avant de transcrire (`hermes-plugin/bipwatch/zepp_opus.py`).
 
 - Transfert BLE montre → téléphone : ~4 s pour 5 s d'audio (~9,7 Ko).
 - `fetch` côté téléphone : corps texte (JSON) ; pas d'envoi `multipart` documenté.
