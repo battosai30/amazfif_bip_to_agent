@@ -35,7 +35,7 @@ async function advance(ms) {
 }
 // --- réponses simulées du téléphone ---
 let endResult = { state: "done", reply: "RDV ajouté jeudi à 14 h avec Marie." };
-const cfg = { trigger: "screen", mode: "hold", maxSec: "30", hasUrl: true, host: "n8nprod.open-s.fr" };
+const cfg = { trigger: "screen", mode: "hold", maxSec: "30", agents: [{ id: "1", name: "Hermes" }] };
 const calls = [];
 let lastBegin = null;
 let askResult = { state: "pending" };
@@ -63,7 +63,7 @@ const vis = (w) => w && w.props.VISIBLE !== false;
 // identification des widgets par ordre de création
 page.onInit(); page.build(); await flush();
 const [clock, glow, orb, animIdle, animRec, animThink, spinner, icon, primary, timer, secondary,
-  lastPill, lastText, retryPill, retryText, rBg, rDot, rTitle, rTime, rBody, rPill, rMic, rPillText] = W();
+  lastPill, lastText, retryPill, retryText, agentPill, agentText, rBg, rDot, rTitle, rTime, rBody, rPill, rMic, rPillText] = W();
 const fsMock = await import("./mocks/fs.js");
 const anims = { idle: animIdle, rec: animRec, think: animThink };
 const playing = () => Object.keys(anims).filter((k) => vis(anims[k]) && anims[k].props.running);
@@ -74,7 +74,7 @@ ok(clock.props.text === "09:05", "horloge 09:05");
 ok(centered(glow) && centered(orb) && centered(icon), "halo, orbe et icône centrés sur le même point");
 ok(animIdle.props.x + 130 === 216 && animIdle.props.y + 130 === 200, "animations centrées (taille déclarée = fichier source 260)");
 ok(primary.props.text === "Maintiens pour parler" && vis(primary), "repos : « Maintiens pour parler »");
-ok(secondary.props.text === "n8nprod.open-s.fr", "repos : hôte de destination affiché");
+ok(secondary.props.text === "Hermes" && !vis(agentPill), "un seul agent : son nom, sans pastille à toucher");
 ok(playing().join() === "idle", "repos : seule l'animation « repos » tourne");
 ok(!vis(rBg) && !vis(rBody), "écran réponse masqué au départ");
 ok(ui.anims.some((a) => a.w === glow && a.cfg.anim_steps[0].anim_prop === ui.prop.ALPHA), "halo : respiration lancée");
@@ -217,7 +217,7 @@ ok(r === true && primary.props.text === "Bouton enregistré", "bouton appris");
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_RELEASE); globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
 ok(playing().join() === "idle", "fin de l'appui d'apprentissage ignorée");
 await advance(1600);
-ok(primary.props.text === "Appuie sur le bouton" && secondary.props.text === "n8nprod.open-s.fr", "repos bouton : consigne + destination (plus de « Changer de bouton »)");
+ok(primary.props.text === "Appuie sur le bouton" && secondary.props.text === "Hermes", "repos bouton : consigne + destination (plus de « Changer de bouton »)");
 ok(globalThis.__onKey(KEYS.KEY_UP, KEYS.KEY_EVENT_CLICK) === false, "autre bouton : laissé au système");
 globalThis.__onKey(KEYS.KEY_SELECT, KEYS.KEY_EVENT_CLICK); await flush();
 ok(playing().join() === "rec", "bouton (bascule) : démarre");
@@ -245,8 +245,55 @@ ok(globalThis.__onKey(KEYS.KEY_BACK, KEYS.KEY_EVENT_CLICK) === true && !vis(rBod
 ok(globalThis.__onKey(KEYS.KEY_BACK, KEYS.KEY_EVENT_CLICK) === false, "BACK sinon laissé au système (quitter)");
 
 // --- sans destination ---
-page.onCall({ method: "config", params: { ...cfg, hasUrl: false, host: "" } }); await flush();
+page.onCall({ method: "config", params: { ...cfg, agents: [] } }); await flush();
 ok(secondary.props.text === "Destination à configurer (app Zepp)", "sans URL : invitation à configurer");
+
+// --- choix de l'agent ---
+{
+  const three = [{ id: "1", name: "Hermes" }, { id: "2", name: "n8n" }, { id: "4", name: "Paperclip" }];
+  const talk = async () => { orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600); };
+  const shown = () => vis(agentPill) && vis(agentText) && agentText.props.text.split(" ")[0];
+  const push = async (c) => { page.onCall({ method: "config", params: { ...cfg, ...c } }); await flush(); };
+  await push({ agents: three });
+  ok(shown() === "Hermes" && secondary.props.text === "", "plusieurs agents : pastille avec le nom");
+  const glyphs = (await import("fs")).readFileSync(APP + "/page/gt/home/metrics.js", "utf8");
+  ok([...agentText.props.text].every((ch) => glyphs.includes(ch)), "pastille : caractères présents dans la police embarquée");
+  ok(agentPill.props.y >= primary.props.y + 46 && agentPill.props.y + agentPill.props.h <= lastPill.props.y, "pastille entre la consigne et « Dernière réponse »");
+  agentText.fire(ui.event.CLICK_UP); await flush();
+  ok(shown() === "n8n" && storage.localStorage.getItem("agent") === "2", "toucher le nom : agent suivant, mémorisé");
+  endResult = { state: "done", reply: "Rien demain." }; await talk();
+  ok(lastBegin.agent === "2" && rTitle.props.text === "n8n", "message adressé à n8n, réponse signée n8n");
+  rBg.fire(ui.event.CLICK_UP); await flush();
+  agentPill.fire(ui.event.CLICK_UP); await flush();
+  endResult = { state: "pending" }; askResult = { state: "pending" }; await talk();
+  ok(lastBegin.agent === "4" && shown() === "Paperclip" && primary.props.text === "L'agent réfléchit…", "attente : on voit qui réfléchit");
+  const waitingId = lastBegin.id;
+  agentText.fire(ui.event.CLICK_UP); await flush();
+  ok(shown() === "Hermes" && primary.props.text === "Maintiens pour parler", "toucher le nom pendant l'attente : accueil, agent suivant (retour au premier)");
+  page.onCall({ method: "reply", params: { id: waitingId, state: "done", reply: "Tâche créée." } }); await flush();
+  ok(vis(rBody) && rTitle.props.text === "Paperclip", "la réponse attendue s'affiche quand même, signée Paperclip");
+  endResult = { state: "done", reply: "Oui." };
+  rPill.fire(ui.event.CLICK_DOWN); await advance(1500); rPill.fire(ui.event.CLICK_UP); await advance(600);
+  ok(lastBegin.agent === "4", "« Répondre » s'adresse à celui qui a parlé");
+  rBg.fire(ui.event.CLICK_UP); await flush();
+  endResult = { state: "pending" }; await talk();
+  agentText.fire(ui.event.CLICK_UP); await flush();
+  askResult = { state: "done", reply: "Trouvée." }; await advance(4100);
+  ok(rBody.props.text === "Trouvée." && vis(rBody), "réponse mise de côté : récupérée même si la poussée est perdue");
+  rBg.fire(ui.event.CLICK_UP); await flush(); askResult = { state: "pending" };
+  await talk(); agentText.fire(ui.event.CLICK_UP); await flush();
+  const dropped = lastBegin.id;
+  orb.fire(ui.event.CLICK_DOWN); await advance(300);
+  page.onCall({ method: "reply", params: { id: dropped, state: "done", reply: "Trop tard." } }); await flush();
+  ok(!vis(rBody) && playing().join() === "rec", "nouveau message en cours : l'ancienne réponse ne l'interrompt pas");
+  orb.fire(ui.event.CLICK_UP); await advance(3000);
+  endResult = { state: "error", reply: "Refusé" }; await talk();
+  const before = storage.localStorage.getItem("agent");
+  secondary.fire(ui.event.CLICK_UP); await flush();
+  ok(shown() && playing().join() === "idle" && storage.localStorage.getItem("agent") === before, "après un échec, toucher le message rend le choix de l'agent");
+  await push({ agents: three.slice(0, 1) });
+  ok(secondary.props.text === "Hermes" && !vis(agentPill), "agent supprimé des réglages : retour au premier");
+}
 
 // --- codes d'erreur du téléphone, traduits sur la montre ---
 page.onCall({ method: "config", params: { ...cfg } }); await flush();

@@ -1,6 +1,6 @@
 // Page Réglages (affichée dans l'app Zepp, sur le téléphone). Textes : setting/i18n/*.po
 import { gettext } from "i18n";
-import { DEFAULTS, normalize } from "../shared/config";
+import { DEFAULTS, NAME_MAX, SLOTS, agentKey, agentKeys, normalize } from "../shared/config";
 
 const C = {
   accent: "#fc6950",
@@ -33,7 +33,7 @@ AppSettingsPage({
 
   getVal(key) {
     const v = this.state.props.settingsStorage.getItem(key);
-    return v == null || v === "" ? DEFAULTS[key] : String(v);
+    return v == null || v === "" ? DEFAULTS[key] || "" : String(v);
   },
 
   setVal(key, value) {
@@ -61,14 +61,42 @@ AppSettingsPage({
     );
   },
 
-  input(key, label) {
+  input(key, label, maxLength) {
     return TextInput({
       label,
       value: this.state.props.settingsStorage.getItem(key) || "",
-      maxLength: 500,
+      maxLength: maxLength || 500,
       subStyle: { color: C.text, fontSize: "14px" },
       onChange: (val) => this.setVal(key, (val || "").trim()),
     });
+  },
+
+  // Un agent par carte ; une carte vide est toujours proposée tant qu'il reste de la place.
+  agentCard(slot) {
+    const filled = this.isFilled(slot);
+    const parts = [
+      title(this.getVal(agentKey(slot, "name")) || gettext("s_agent").replace("%s", slot), filled ? null : gettext("s_agent_empty")),
+      this.input(agentKey(slot, "name"), gettext("s_agent_name"), NAME_MAX),
+      this.input(agentKey(slot, "url"), gettext("s_url")),
+      this.input(agentKey(slot, "authValue"), gettext("s_auth_value")),
+      this.input(agentKey(slot, "authName"), gettext("s_auth_name")),
+    ];
+    if (filled) {
+      parts.push(
+        View({ style: { marginTop: "10px" } }, [
+          Button({
+            label: gettext("s_agent_remove"),
+            style: { fontSize: "14px", borderRadius: "18px", background: C.chip, color: C.text },
+            onClick: () => agentKeys(slot).forEach((k) => this.setVal(k, "")),
+          }),
+        ])
+      );
+    }
+    return card(parts);
+  },
+
+  isFilled(slot) {
+    return agentKeys(slot).some((k) => this.getVal(k) !== "");
   },
 
   build(props) {
@@ -77,7 +105,6 @@ AppSettingsPage({
       trigger: this.getVal("trigger"),
       mode: this.getVal("mode"),
       maxSec: this.getVal("maxSec"),
-      url: this.getVal("url"),
     });
 
     const triggerCard = [
@@ -121,14 +148,9 @@ AppSettingsPage({
         this.input("maxSec", gettext("s_seconds")),
       ]),
 
-      card([
-        title(gettext("s_dest"), gettext("s_dest_hint")),
-        this.input("url", gettext("s_url")),
-        View({ style: { height: "8px" } }, []),
-        title(gettext("s_auth"), gettext("s_auth_hint")),
-        this.input("authName", gettext("s_auth_name")),
-        this.input("authValue", gettext("s_auth_value")),
-      ]),
+      View({ style: { margin: "20px 0 10px" } }, [title(gettext("s_agents"), gettext("s_agents_hint"))]),
+      ...SLOTS.filter((slot) => this.isFilled(slot)).map((slot) => this.agentCard(slot)),
+      ...SLOTS.filter((slot) => !this.isFilled(slot)).slice(0, 1).map((slot) => this.agentCard(slot)),
     ]);
   },
 });

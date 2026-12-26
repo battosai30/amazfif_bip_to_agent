@@ -65,5 +65,17 @@ http = () => { throw new Error("hors ligne"); }; pushed.length = 0; await send("
 ok(pushed[0].params.code === "network", "destination injoignable : erreur réseau");
 http = () => json(200, { status: "done", reply: "ok" }); store.set("url", "");
 ok((await send("d")).code === "no_url", "sans adresse : erreur immédiate");
+
+// --- plusieurs agents ---
+timers.clear(); pushed.length = 0;
+store.set("url", "https://h.test/v1/voice"); store.set("url2", "https://n.test/w?agent=n8n"); store.set("name2", "n8n"); store.set("authValue2", "Bearer deux");
+const conf = await ask("config.get");
+ok(JSON.stringify(conf.agents) === '[{"id":"1","name":"h.test"},{"id":"2","name":"n8n"}]', "agent 1 = réglages existants ; noms transmis");
+ok(!JSON.stringify(conf).includes("Bearer") && !JSON.stringify(conf).includes("https"), "ni jeton ni adresse envoyés à la montre");
+const seen = []; http = (r) => { seen.push([r.method, r.url, r.headers.Authorization]); return r.method === "POST" ? json(200, { status: "accepted", poll_url: "https://n.test/w?id=e", retry_after_ms: 1000 }) : json(200, { status: "done", reply: "ok" }); };
+const sendTo = async (id, agent) => { await ask("audio.begin", { id, size: 3, durationMs: 1000, agent }); await ask("audio.chunk", { id, index: 0, data: "AAAA" }); return ask("audio.end", { id }); };
+await sendTo("e", "2"); await flush(); await advance(1500);
+ok(seen[0][1] === "https://n.test/w?agent=n8n" && seen.every((x) => x[2] === "Bearer deux") && seen.length === 2, "envoi et attente avec l'adresse et le jeton de l'agent choisi");
+ok((await sendTo("f", "3")).code === "no_url" && seen.length === 2, "agent absent des réglages : rien n'est envoyé à un autre");
 console.log(fails ? "\n" + fails + " ÉCHEC(S)" : "\nTOUT EST OK");
 process.exit(fails ? 1 : 0);

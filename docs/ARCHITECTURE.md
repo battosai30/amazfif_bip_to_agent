@@ -6,9 +6,9 @@ Validé sur montre : enregistrement micro (`device:os.mic`) et transfert audio m
 ## Vue d'ensemble
 
 ```
-MONTRE (Zepp OS 4.x)           TÉLÉPHONE (Side Service, app Zepp)        DESTINATION (une seule)
+MONTRE (Zepp OS 4.x)           TÉLÉPHONE (Side Service, app Zepp)        AGENTS (1 à 4)
 - capture audio (Opus)  ─BLE─▶ - reçoit l'audio (morceaux base64)  ─HTTPS─▶ webhook : n8n, Paperclip,
-- modes d'enregistrement       - envoie à LA destination configurée          Hermès, autre…
+- modes d'enregistrement       - envoie à l'agent choisi sur la montre       Hermes, autre…
 - affiche la réponse    ◀───── - attend / interroge la réponse       ◀─────  transcrit + traite
   courte + vibration           - page Réglages (dans l'app Zepp)
 ```
@@ -18,7 +18,7 @@ MONTRE (Zepp OS 4.x)           TÉLÉPHONE (Side Service, app Zepp)        DESTI
 | # | Sujet | Décision |
 |---|---|---|
 | D1 | Mode d'enregistrement | Choisi par l'utilisateur dans les Réglages : bouton écran ou bouton physique, en maintien (push-to-talk) ou bascule (1 appui démarre, 1 appui arrête). Durée max + vibration début/fin. |
-| D2 | Destinations | **Une seule destination active**, configurée dans les Réglages (URL + en-tête d'authentification optionnel). Pas de choix à la volée sur la montre. |
+| D2 | Agents | **Jusqu'à 4 agents** dans les Réglages (nom, URL, jeton). Sur la montre, toucher le nom affiché sous l'orbe passe au suivant ; le choix est mémorisé. L'écran réponse porte le nom de celui qui a parlé, et « Répondre » s'adresse à lui. La montre ne reçoit que les noms. |
 | D3 | Transcription | **Faite par chaque destination.** L'app envoie uniquement l'audio. Une destination qui n'accepte que du texte (ex. Paperclip) a besoin d'un intermédiaire qui transcrit (ex. un workflow n8n devant). |
 | D4 | Réponse | Optionnelle. Si la destination renvoie un texte court, il s'affiche sur la montre (avec vibration) ; sinon « Envoyé ✓ ». La concision est de la responsabilité de la destination. |
 | D5 | Contrat | Un format JSON unique et versionné (ci-dessous), commun à toutes les destinations. |
@@ -72,13 +72,15 @@ Règles :
 - « Réessayer » renvoie le **même `id`** : une destination qui connaît déjà cet `id` ne doit pas relancer le travail.
 - Répondre en **moins de ~8 s** (limite d'environ 10 s des requêtes Zepp côté téléphone) ; au-delà, utiliser `accepted` + `poll_url`.
 
-## Interface montre (v1.3)
+## Interface montre (v1.4)
 
 - Plein écran (`setStatusBarVisible(false)`, écrans carrés), horloge discrète.
 - Orbe « aurore » animée par `IMG_ANIM` (repos, écoute, réflexion ; 20 images, 10–16 i/s),
   orbe fixe dessous en secours, orbes fixes pour « envoyé » et « échec ».
 - Halo : respiration (animation native `prop.ANIM` sur la transparence) ; pendant l'écoute,
   3 intensités choisies selon le débit du fichier Opus (voix ≈ débit plus élevé).
+- Avec au moins 2 agents, le nom est une pastille à toucher. Pendant une attente, la toucher ramène à l'accueil sans perdre
+  la réponse : elle s'affiche quand elle arrive. Mais envoyer un autre message abandonne l'attente en cours.
 - Écran réponse dédié : police Inter embarquée, taille choisie par `fit.js` (table de largeurs
   générée par `tools/gen_metrics.py`) pour remplir l'écran sans déborder.
 - Visuels générés par `tools/gen_assets.py` (réduction 256 couleurs tramée : la montre stocke les PNG
@@ -87,12 +89,17 @@ Règles :
   à la compilation. Le code déclare donc pour chaque image la taille du fichier source (orbe 260,
   halo 400…) : boîte et image sont réduites ensemble et restent centrées.
 - Langues : fr, en, de, es, it (`page/i18n`, `setting/i18n`), anglais par défaut.
-- Scénarios testés par `tools/harness` (modules Zepp simulés, 58 vérifications).
+- Scénarios testés par `tools/harness` (modules Zepp simulés, 88 vérifications, plus le service téléphone).
 
 ## Destination Hermes
 
 Plugin [`hermes-plugin/`](../hermes-plugin) : la montre devient un canal de Hermes Agent (comme Telegram), sans n8n.
 Il parle le contrat v1, remet l'Opus de la montre en Ogg, et laisse Hermes transcrire.
+
+## Destinations n8n et Paperclip
+
+Un seul workflow n8n, deux adresses (voir [`n8n/`](../n8n)) : `?agent=n8n` répond avec un agent agenda et tâches,
+`?agent=paperclip` confie la demande au CEO de Paperclip et attend son commentaire « MONTRE : … ».
 
 ## Contraintes connues
 
@@ -108,6 +115,8 @@ Il parle le contrat v1, remet l'Opus de la montre en Ogg, et laisse Hermes trans
 1. ✅ Page Réglages (app Zepp) : mode d'enregistrement, URL, en-tête d'auth. — `app/setting/`
 2. ✅ Montre : 4 modes d'enregistrement, vibrations, écran réponse. — `app/page/`
 3. ✅ Téléphone : envoi selon le contrat v1, gestion `done` / `accepted` + `poll_url` / « Envoyé ✓ ». — `app/app-side/`
-4. ⏳ Destination n8n : écho en place (`voix-agent-echo-5d1b8e`) ; reste webhook → transcription → agent → `reply` court.
+4. ✅ Destination n8n : webhook → transcription → agent → `reply` court.
+5. ✅ Plusieurs agents, choisis sur la montre.
+6. ⏳ Paperclip : workflow prêt, il manque une clé API Paperclip dans n8n.
 
 À tester sur la montre : rendu de la page Réglages, boutons physiques utilisables, maintien écran (CLICK_DOWN/UP).

@@ -1,6 +1,6 @@
 // Side Service (téléphone, dans l'app Zepp).
 // - fournit la configuration à la montre et la pousse quand elle change ;
-// - reçoit l'audio par morceaux base64, l'envoie à LA destination (contrat v1) ;
+// - reçoit l'audio par morceaux base64, l'envoie à l'agent choisi sur la montre (contrat v1) ;
 // - interprète la réponse : done / accepted + poll_url / error / autre 2xx.
 // La montre n'attend jamais la destination : `audio.end` répond aussitôt « pending », puis le résultat est
 // poussé (`reply`) et reste disponible (`result.get`) si la montre l'a manqué ou a quitté l'app.
@@ -14,7 +14,7 @@ const REPLY_MAX = 140;
 let session = null;
 let pollToken = 0;
 let polling = false;
-let job = null; // { id, pollUrl, retryMs, result }
+let job = null; // { id, agent, pollUrl, retryMs, result }
 
 function getConfig() {
   const raw = {};
@@ -22,10 +22,15 @@ function getConfig() {
   return normalize(raw);
 }
 
-// Config transmise à la montre : sans secrets.
+// Config transmise à la montre : sans adresses ni secrets.
 function publicConfig(cfg) {
-  const m = /^https?:\/\/([^/:?#]+)/i.exec(cfg.url || "");
-  return { trigger: cfg.trigger, mode: cfg.mode, maxSec: cfg.maxSec, hasUrl: !!cfg.url, host: m ? m[1] : "" };
+  return { trigger: cfg.trigger, mode: cfg.mode, maxSec: cfg.maxSec, agents: cfg.agents.map(({ id, name }) => ({ id, name })) };
+}
+
+// Un agent demandé mais supprimé des réglages n'est jamais remplacé par un autre.
+function findAgent(id) {
+  const { agents } = getConfig();
+  return id ? agents.find((a) => a.id === String(id)) : agents[0];
 }
 
 function decodedLength(b64) {
@@ -49,10 +54,10 @@ function parseBody(body) {
   }
 }
 
-function headers(cfg, json) {
+function headers(agent, json) {
   const h = {};
   if (json) h["Content-Type"] = "application/json";
-  if (cfg.authName && cfg.authValue) h[cfg.authName] = cfg.authValue;
+  if (agent && agent.authValue) h[agent.authName] = agent.authValue;
   return h;
 }
 
@@ -110,13 +115,13 @@ AppSideService(
       }
     },
 
-    async post(token, cfg, envelope) {
+    async post(token, agent, envelope) {
       let result;
       try {
         const r = await fetch({
-          url: cfg.url,
+          url: agent.url,
           method: "POST",
-          headers: headers(cfg, true),
+          headers: headers(agent, true),
           body: JSON.stringify(envelope),
         });
         result = interpret(r.status, r.body);
@@ -135,7 +140,7 @@ AppSideService(
     },
 
     async poll(token) {
-      const cfg = getConfig();
+      const agent = findAgent(job.agent);
       const deadline = Date.now() + POLL_MAX_MS;
       const bounded = (ms) => Math.min(Math.max(ms || 2000, 1000), 10000);
       let wait = bounded(job.retryMs);
@@ -144,7 +149,7 @@ AppSideService(
         await sleep(wait);
         if (token !== pollToken) return;
         try {
-          const r = await fetch({ url: job.pollUrl, method: "GET", headers: headers(cfg, false) });
+          const r = await fetch({ url: job.pollUrl, method: "GET", headers: headers(agent, false) });
           if (token !== pollToken) return;
           const res = interpret(r.status, r.body);
           if (res.state === "pending") {
@@ -178,6 +183,7 @@ AppSideService(
               durationMs: params.durationMs,
               format: params.format || "opus",
               lang: params.lang || "",
+              agent: params.agent,
               chunks: [],
             };
             res(null, { ok: true });
@@ -199,8 +205,8 @@ AppSideService(
             }
             const s = session;
             session = null;
-            const cfg = getConfig();
-            if (!cfg.url) {
+            const agent = findAgent(s.agent);
+            if (!agent) {
               res(null, { state: "error", code: "no_url" });
               return;
             }
@@ -218,12 +224,12 @@ AppSideService(
               lang: s.lang || undefined,
               audio: { format: s.format, encoding: "base64", size: s.size, duration_ms: s.durationMs, data },
             };
-            job = { id: s.id };
+            job = { id: s.id, agent: agent.id };
             saveJob();
             const token = ++pollToken;
             polling = true;
             res(null, { state: "pending" });
-            this.post(token, cfg, envelope);
+            this.post(token, agent, envelope);
             return;
           }
 

@@ -55,12 +55,14 @@ const Y_PRIMARY = CY + S(134);
 const Y_TIMER = CY + S(122);
 const Y_SECONDARY = Y_PRIMARY + S(52);
 const Y_PILL = H - S(72);
+const AGENT_W = S(240);
 
 const COL = {
   white: 0xffffff,
   muted: 0x8e8e93,
   soft: 0xd1d1d6,
   pill: 0x1c1c1e,
+  agent: 0x4a2260,
   green: 0x30d158,
   amber: 0xffb340,
   spinner: 0xbfd4ff,
@@ -214,6 +216,10 @@ Page(
   BasePage({
     state: {
       cfg: null,
+      agentId: "", // agent choisi
+      sentTo: null, // agent de la dernière demande : { id, name }
+      aside: false, // une réponse est attendue, mais l'utilisateur est revenu à l'accueil
+      replyFrom: null, // agent de la réponse affichée
       phase: "idle", // idle | recording | sending | waiting
       look: null,
       overlay: false,
@@ -234,7 +240,8 @@ Page(
 
     onInit() {
       const cfg = storeJson("cfg");
-      this.state.cfg = Object.assign({}, DEFAULTS, { hasUrl: false, host: "" }, cfg || {});
+      this.state.cfg = Object.assign({}, DEFAULTS, { agents: [] }, cfg || {});
+      this.state.agentId = storeGet("agent", "");
       const k = storeGet("learnedKey", "");
       this.state.learnedKey = k === "" ? null : Number(k);
     },
@@ -285,6 +292,10 @@ Page(
       ui.lastText = text({ x: CX - S(120), y: Y_PILL + S(6), w: S(240), h: S(50), text_size: S(22), color: COL.soft, text: t("last_reply") });
       ui.retryPill = hmUI.createWidget(hmUI.widget.IMG, { x: CX - PILL_W / 2, y: Y_PILL - S(4), w: PILL_W, h: PILL_H, src: "pill_reply.png" });
       ui.retryText = text({ x: CX - PILL_W / 2, y: Y_PILL - S(4), w: PILL_W, h: PILL_H, text_size: S(28), font: FONT_SEMI, text: t("retry") });
+      // Agent choisi : pastille affichée à la place de la ligne secondaire quand il y a plusieurs agents.
+      const agentBox = { x: CX - AGENT_W / 2, y: Y_SECONDARY + S(4), w: AGENT_W, h: S(46) };
+      ui.agentPill = hmUI.createWidget(hmUI.widget.FILL_RECT, Object.assign({ radius: S(23), color: COL.agent }, agentBox));
+      ui.agentText = text(Object.assign({ text_size: S(26), font: FONT_SEMI }, agentBox));
 
       // --- Calque « réponse » (au-dessus de tout) ---
       ui.rBg = hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: W, h: H, color: 0x000000 });
@@ -316,6 +327,13 @@ Page(
       });
       ui.glow.addEventListener(hmUI.event.MOVE_OUT, () => this.onPressCancel());
 
+      [ui.agentPill, ui.agentText].forEach((w) => w.addEventListener(hmUI.event.CLICK_UP, () => this.nextAgent()));
+      // Après un échec, toucher le message ramène au repos (et au choix de l'agent).
+      [ui.primary, ui.secondary].forEach((w) =>
+        w.addEventListener(hmUI.event.CLICK_UP, () => {
+          if (this.state.phase === "idle" && this.state.look === "err" && !this.state.overlay) this.goIdle();
+        })
+      );
       [ui.lastPill, ui.lastText].forEach((w) => w.addEventListener(hmUI.event.CLICK_UP, () => this.openLastReply()));
       [ui.retryPill, ui.retryText].forEach((w) => w.addEventListener(hmUI.event.CLICK_UP, () => this.retry()));
 
@@ -499,7 +517,22 @@ Page(
     },
 
     setSecondary(str, color) {
+      show([ui.agentPill, ui.agentText], false);
       ui.secondary.setProperty(hmUI.prop.MORE, { text: str || "", color: color || COL.muted });
+    },
+
+    // Nom de l'agent : pastille à toucher pour en changer, ou simple texte s'il n'y en a qu'un.
+    setAgent(agent) {
+      const name = agent ? agent.name : "";
+      if (this.state.cfg.agents.length < 2) {
+        this.setSecondary(name, COL.muted);
+        return;
+      }
+      this.setSecondary("");
+      const label = name + " »";
+      const size = fitLine(label, AGENT_W - S(28), [S(26), S(24), S(22), S(20), S(18)], "semibold");
+      ui.agentText.setProperty(hmUI.prop.MORE, { text: label, text_size: size });
+      show([ui.agentPill, ui.agentText], true);
     },
 
     setPills(which) {
@@ -516,10 +549,39 @@ Page(
       return t(hold ? "idle_hold_screen" : "idle_toggle_screen");
     },
 
-    idleSecondary() {
-      const c = this.state.cfg;
-      if (!c.hasUrl) return [t("no_url"), COL.amber];
-      return [c.host || "", COL.muted];
+    // ======================= Agents =======================
+
+    // Agent choisi ; s'il a disparu des réglages, le premier de la liste.
+    agent() {
+      const { agents } = this.state.cfg;
+      return agents.find((a) => a.id === this.state.agentId) || agents[0] || null;
+    },
+
+    selectAgent(id) {
+      this.state.agentId = id;
+      storeSet("agent", id);
+    },
+
+    // Pendant une attente, changer d'agent ramène à l'accueil : la réponse s'affichera quand elle arrivera.
+    nextAgent() {
+      const s = this.state;
+      const { agents } = s.cfg;
+      if (s.overlay || s.learning || agents.length < 2 || (s.phase !== "idle" && s.phase !== "waiting")) return;
+      if (s.phase === "waiting") s.aside = true;
+      this.selectAgent(agents[(agents.indexOf(this.agent()) + 1) % agents.length].id);
+      vibrate(VIBRATOR_SCENE_SHORT_STRONG);
+      this.goIdle();
+    },
+
+    // Répondre depuis l'écran réponse s'adresse à l'agent qui a parlé.
+    answerSameAgent() {
+      const from = this.state.replyFrom;
+      if (from && this.state.cfg.agents.some((a) => a.id === from.id)) this.selectAgent(from.id);
+    },
+
+    awaiting(id) {
+      const s = this.state;
+      return s.sid === id && (s.phase === "waiting" || s.phase === "sending" || (s.phase === "idle" && s.aside));
     },
 
     goIdle(primaryOverride, primaryColor) {
@@ -535,8 +597,8 @@ Page(
         return;
       }
       this.setPrimary(primaryOverride || this.idlePrimary(), primaryColor);
-      const [sec, col] = this.idleSecondary();
-      this.setSecondary(sec, col);
+      if (s.cfg.agents.length) this.setAgent(this.agent());
+      else this.setSecondary(t("no_url"), COL.amber);
       this.setPills(storeJson("lastReply") ? "last" : null);
     },
 
@@ -558,7 +620,7 @@ Page(
 
     applyConfig(cfg, save) {
       if (!cfg) return;
-      this.state.cfg = Object.assign({}, DEFAULTS, { hasUrl: false, host: "" }, cfg);
+      this.state.cfg = Object.assign({}, DEFAULTS, { agents: [] }, cfg);
       if (save) storeSet("cfg", JSON.stringify(this.state.cfg));
       if (this.state.cfg.trigger !== "key") this.state.learning = false;
       if (this.state.phase === "idle" && this.state.look !== "done" && this.state.look !== "err") this.goIdle();
@@ -568,9 +630,8 @@ Page(
       if (!data) return;
       if (data.method === "config") this.applyConfig(data.params, true);
       if (data.method === "reply") {
-        const { phase, sid } = this.state;
         const res = data.params || {};
-        if ((phase === "waiting" || phase === "sending") && res.id === sid) this.showResult(res);
+        if (this.awaiting(res.id)) this.showResult(res);
       }
       if (data.method === "relearn") this.startLearning();
     },
@@ -608,6 +669,7 @@ Page(
 
     onReplyPillDown() {
       this.state.pressing = true;
+      this.answerSameAgent();
       // En maintien, on reste sur l'écran réponse pendant l'appui : la pastille affiche le chrono.
       if (this.state.cfg.mode === "hold") this.start();
     },
@@ -637,7 +699,10 @@ Page(
 
       if (s.cfg.trigger === "key" && key === s.learnedKey) {
         if (ev === KEY_EVENT_PRESS) s.keyHasPress = true;
-        if (s.overlay) this.closeOverlay(true);
+        if (s.overlay) {
+          this.answerSameAgent();
+          this.closeOverlay(true);
+        }
         if (s.cfg.mode === "hold" && s.keyHasPress) {
           if (ev === KEY_EVENT_PRESS) this.start();
           if (ev === KEY_EVENT_RELEASE) this.stop();
@@ -743,6 +808,7 @@ Page(
         return;
       }
       s.lastDuration = durationMs;
+      s.sentTo = this.agent();
       s.sid = Date.now() + "-" + Math.floor(Math.random() * 1e4);
       this.setTimer("send", () => this.send(durationMs), 500);
       this.beginSending();
@@ -777,11 +843,11 @@ Page(
       } catch (e) {
         return this.showError(t("err_audio"), t("err_audio_hint"));
       }
-      const sid = this.state.sid;
+      const { sid, sentTo: agent } = this.state;
       const total = Math.ceil(bytes.length / CHUNK_BYTES);
       try {
         await this.request(
-          { method: "audio.begin", params: { id: sid, size: bytes.length, durationMs, format: "opus", lang: t("lang_code") } },
+          { method: "audio.begin", params: { id: sid, size: bytes.length, durationMs, format: "opus", lang: t("lang_code"), agent: agent ? agent.id : "" } },
           { timeout: 8000 }
         );
         for (let i = 0; i < total; i++) {
@@ -797,7 +863,7 @@ Page(
           this.setSecondary(Math.round(p * 100) + " %", COL.muted);
         }
         this.setPrimary(t("transmitting"));
-        this.setSecondary(this.state.cfg.host || "", COL.muted);
+        this.setSecondary(agent ? agent.name : "");
         this.spin();
       } catch (e) {
         this.showError(t("err_phone"), t("err_phone_hint"));
@@ -825,18 +891,20 @@ Page(
     startWaiting(since) {
       const s = this.state;
       s.phase = "waiting";
+      s.aside = false;
       s.waitSince = since;
-      storeSet("waiting", JSON.stringify({ id: s.sid, at: since }));
+      storeSet("waiting", JSON.stringify({ id: s.sid, at: since, agent: s.sentTo }));
       this.setLook("think");
       this.setPills(null);
       this.setPrimary(t("thinking"));
-      this.setSecondary(s.cfg.host || "", COL.muted);
+      this.setAgent(s.sentTo);
       setPageBrightTime({ brightTime: BRIGHT_MS });
       this.relaunchOnWake(true);
       this.setTimer("ask", () => this.checkResult(), ASK_MS);
     },
 
     endWaiting() {
+      this.state.aside = false;
       this.clearTimer("ask");
       storeSet("waiting", "");
       this.relaunchOnWake(false);
@@ -857,6 +925,7 @@ Page(
         return;
       }
       this.state.sid = saved.id;
+      this.state.sentTo = saved.agent || null;
       this.startWaiting(Date.now());
       this.checkResult();
     },
@@ -865,7 +934,7 @@ Page(
       const s = this.state;
       const sid = s.sid;
       const res = await this.askPhone();
-      if (s.phase !== "waiting" || s.sid !== sid) return;
+      if (!this.awaiting(sid)) return;
       if (res && res.state === "none") {
         this.showError(t("err_phone"), t("err_phone_hint"));
       } else if (res && res.state !== "pending") {
@@ -887,7 +956,7 @@ Page(
       }
       this.endWaiting();
       if (res.state === "done") {
-        const reply = { text: res.reply || t("done_default"), time: nowHHMM() };
+        const reply = { text: res.reply || t("done_default"), time: nowHHMM(), agent: s.sentTo };
         storeSet("lastReply", JSON.stringify(reply));
         this.goIdle();
         this.openOverlay(reply);
@@ -899,7 +968,7 @@ Page(
         this.setLook("done");
         this.setPills(null);
         this.setPrimary(t("sent"));
-        this.setSecondary(s.cfg.host || "", COL.muted);
+        this.setSecondary(s.sentTo ? s.sentTo.name : "");
         vibrate(VIBRATOR_SCENE_SHORT_STRONG);
         this.setTimer("flash", () => {
           if (this.state.phase === "idle" && this.state.look === "done") this.goIdle();
@@ -939,9 +1008,11 @@ Page(
     openOverlay(reply) {
       const s = this.state;
       s.overlay = true;
+      s.replyFrom = reply.agent || null;
       const b = this.rBox;
       const sizes = [52, 48, 44, 40, 37, 34, 31, 28].map(S);
       const size = fitBlock(reply.text, b.w, b.h, sizes, "medium", S(6));
+      ui.rTitle.setProperty(hmUI.prop.TEXT, s.replyFrom && s.replyFrom.name ? s.replyFrom.name : t("reply_title"));
       ui.rTime.setProperty(hmUI.prop.TEXT, reply.time || "");
       ui.rPillText.setProperty(hmUI.prop.TEXT, t("reply_button"));
       ui.rBody.setProperty(hmUI.prop.MORE, { text: reply.text, text_size: size });

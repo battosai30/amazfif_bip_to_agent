@@ -40,24 +40,29 @@ msgstr "In secondi, da 3 a 120. Attuale: %s s"
 msgid "s_seconds"
 msgstr "Secondi"
 
-msgid "s_dest"
-msgstr "Destinazione"
+msgid "s_agents"
+msgstr "Agenti"
 
-msgid "s_dest_hint"
-msgstr "Webhook che riceve l'audio, lo trascrive e risponde (contratto v1)."
+msgid "s_agents_hint"
+msgstr "Sull'orologio, tocca il nome dell'agente per passare al successivo."
+
+msgid "s_agent"
+msgstr "Agente %s"
+
+msgid "s_agent_empty"
+msgstr "Aggiungi un agente"
+
+msgid "s_agent_name"
+msgstr "Nome sull'orologio"
+
+msgid "s_agent_remove"
+msgstr "Rimuovi questo agente"
 
 msgid "s_url"
-msgstr "URL del webhook"
-
-msgid "s_auth"
-msgstr "Autenticazione"
-
-msgid "s_auth_hint"
-msgstr "Facoltativa: intestazione HTTP aggiunta a ogni invio."
-
-msgid "s_auth_name"
-msgstr "Nome (es. Authorization)"
+msgstr "Indirizzo (URL)"
 
 msgid "s_auth_value"
-msgstr "Valore (es. Bearer xxx)"
+msgstr "Token (es. Bearer xxx)"
 
+msgid "s_auth_name"
+msgstr "Nome dell'intestazione (Authorization se vuoto)"

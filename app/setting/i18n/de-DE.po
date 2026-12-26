@@ -40,24 +40,29 @@ msgstr "In Sekunden, 3 bis 120. Aktuell: %s s"
 msgid "s_seconds"
 msgstr "Sekunden"
 
-msgid "s_dest"
-msgstr "Ziel"
+msgid "s_agents"
+msgstr "Agenten"
 
-msgid "s_dest_hint"
-msgstr "Webhook, der das Audio empfängt, transkribiert und antwortet (Vertrag v1)."
+msgid "s_agents_hint"
+msgstr "Tippe auf der Uhr auf den Namen, um zum nächsten Agenten zu wechseln."
+
+msgid "s_agent"
+msgstr "Agent %s"
+
+msgid "s_agent_empty"
+msgstr "Agent hinzufügen"
+
+msgid "s_agent_name"
+msgstr "Name auf der Uhr"
+
+msgid "s_agent_remove"
+msgstr "Diesen Agenten entfernen"
 
 msgid "s_url"
-msgstr "Webhook-URL"
-
-msgid "s_auth"
-msgstr "Authentifizierung"
-
-msgid "s_auth_hint"
-msgstr "Optional: HTTP-Header für jede Anfrage."
-
-msgid "s_auth_name"
-msgstr "Name (z. B. Authorization)"
+msgstr "Adresse (URL)"
 
 msgid "s_auth_value"
-msgstr "Wert (z. B. Bearer xxx)"
+msgstr "Token (z. B. Bearer xxx)"
 
+msgid "s_auth_name"
+msgstr "Header-Name (leer = Authorization)"

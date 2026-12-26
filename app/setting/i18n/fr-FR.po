@@ -40,24 +40,29 @@ msgstr "En secondes, entre 3 et 120. Actuellement : %s s"
 msgid "s_seconds"
 msgstr "Secondes"
 
-msgid "s_dest"
-msgstr "Destination"
+msgid "s_agents"
+msgstr "Agents"
 
-msgid "s_dest_hint"
-msgstr "Webhook qui reçoit l'audio, le transcrit et répond (contrat v1)."
+msgid "s_agents_hint"
+msgstr "Sur la montre, touche le nom de l'agent pour passer au suivant."
+
+msgid "s_agent"
+msgstr "Agent %s"
+
+msgid "s_agent_empty"
+msgstr "Ajouter un agent"
+
+msgid "s_agent_name"
+msgstr "Nom affiché sur la montre"
+
+msgid "s_agent_remove"
+msgstr "Supprimer cet agent"
 
 msgid "s_url"
-msgstr "URL du webhook"
-
-msgid "s_auth"
-msgstr "Authentification"
-
-msgid "s_auth_hint"
-msgstr "Optionnelle : en-tête HTTP ajouté à chaque envoi."
-
-msgid "s_auth_name"
-msgstr "Nom (ex. Authorization)"
+msgstr "Adresse (URL)"
 
 msgid "s_auth_value"
-msgstr "Valeur (ex. Bearer xxx)"
+msgstr "Jeton (ex. Bearer xxx)"
 
+msgid "s_auth_name"
+msgstr "Nom de l'en-tête (Authorization si vide)"
