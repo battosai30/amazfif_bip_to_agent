@@ -38,10 +38,12 @@ let endResult = { state: "done", reply: "RDV ajouté jeudi à 14 h avec Marie." 
 const cfg = { trigger: "screen", mode: "hold", maxSec: "30", hasUrl: true, host: "n8nprod.open-s.fr" };
 const calls = [];
 let lastBegin = null;
+let askResult = { state: "pending" };
 globalThis.__responder = async (data) => {
   calls.push(data.method);
   if (data.method === "config.get") return cfg;
   if (data.method === "audio.end") return endResult;
+  if (data.method === "result.get") return askResult;
   if (data.method === "audio.begin") lastBegin = data.params;
   return { ok: true };
 };
@@ -123,9 +125,13 @@ ok(orb.props.src === "orb_err.png" && playing().length === 0 && primary.props.te
 ok(vis(retryPill) && vis(retryText) && !vis(lastPill), "pastille « Réessayer »");
 ok(secondary.props.text_style === ui.text_style.ELLIPSIS && secondary.props.h <= 34, "détail d'erreur sur une ligne (pas de chevauchement)");
 endResult = { state: "sent" };
+askResult = { state: "error", reply: "HTTP 500" }; // le téléphone garde l'échec : il faut renvoyer
+const failedId = lastBegin.id;
 const chunksBefore = calls.filter((c) => c === "audio.chunk").length;
 retryText.fire(ui.event.CLICK_UP); await flush(); await advance(10);
 ok(calls.filter((c) => c === "audio.chunk").length > chunksBefore, "nouvel essai : audio renvoyé");
+ok(lastBegin.id === failedId, "nouvel essai : même identifiant");
+askResult = { state: "pending" };
 ok(orb.props.src === "orb_done.png" && primary.props.text === "Envoyé", "« Envoyé » (orbe verte)");
 await advance(2600);
 ok(playing().join() === "idle" && primary.props.text === "Maintiens pour parler", "retour au repos après 2,5 s");
@@ -148,9 +154,43 @@ endResult = { state: "pending" };
 orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
 ok(playing().join() === "think" && !vis(spinner) && primary.props.text === "L'agent réfléchit…", "attente : tourbillon sans anneau");
 await advance(500);
-page.onCall({ method: "reply", params: { state: "done", reply: "Voilà." } }); await flush();
-ok(vis(rBody) && rBody.props.text === "Voilà.", "réponse tardive affichée");
+ok(globalThis.__relaunch === true, "attente : l'app se rouvrira au réveil de l'écran");
+await advance(180000);
+ok(primary.props.text === "L'agent réfléchit…", "3 min plus tard : toujours en attente, sans erreur");
+page.onCall({ method: "reply", params: { id: "autre", state: "done", reply: "Ancienne." } }); await flush();
+ok(!vis(rBody), "réponse d'une autre demande ignorée");
+page.onCall({ method: "reply", params: { id: lastBegin.id, state: "done", reply: "Voilà." } }); await flush();
+ok(vis(rBody) && rBody.props.text === "Voilà." && globalThis.__relaunch === false, "réponse tardive affichée");
 rBg.fire(ui.event.CLICK_UP); await flush();
+const asked = calls.length; await advance(20000);
+ok(calls.length === asked, "réponse reçue : la montre ne redemande plus rien");
+
+// --- accusé du téléphone perdu, réponse poussée manquée : la montre va la chercher ---
+const okResponder = globalThis.__responder;
+globalThis.__responder = async (d) => { if (d.method === "audio.end") throw new Error("timeout"); return okResponder(d); };
+orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(600);
+ok(primary.props.text === "L'agent réfléchit…", "accusé perdu : on attend au lieu d'afficher « Téléphone injoignable »");
+globalThis.__responder = okResponder;
+askResult = { state: "done", reply: "Récupérée." }; await advance(4100);
+ok(vis(rBody) && rBody.props.text === "Récupérée.", "réponse récupérée auprès du téléphone");
+rBg.fire(ui.event.CLICK_UP); await flush();
+
+// --- rien au bout de 10 min, puis « Réessayer » reprend la même demande sans renvoyer l'audio ---
+askResult = { state: "pending" };
+orb.fire(ui.event.CLICK_DOWN); await advance(1500); orb.fire(ui.event.CLICK_UP); await advance(610000);
+ok(primary.props.text === "Pas de réponse (10 min)" && vis(retryPill), "abandon après 10 min");
+const begins = calls.filter((c) => c === "audio.begin").length;
+retryText.fire(ui.event.CLICK_UP); await flush();
+ok(primary.props.text === "L'agent réfléchit…" && calls.filter((c) => c === "audio.begin").length === begins, "« Réessayer » : même demande, audio non renvoyé");
+
+// --- app fermée pendant l'attente, puis rouverte ---
+ok(JSON.parse(storage.localStorage.getItem("waiting")).id === lastBegin.id, "attente mémorisée");
+page.goIdle(); page.clearTimer("ask"); page.state.sid = null;
+askResult = { state: "done", reply: "Pendant ton absence." };
+page.resumeWaiting(); await flush();
+ok(vis(rBody) && rBody.props.text === "Pendant ton absence." && !storage.localStorage.getItem("waiting"), "app rouverte : réponse affichée");
+rBg.fire(ui.event.CLICK_UP); await flush();
+askResult = { state: "pending" };
 
 // --- durée maximale ---
 endResult = { state: "sent" };

@@ -48,7 +48,8 @@ Le reverse proxy doit être en HTTPS et transmettre `Host`, `Authorization` et `
 
 ## Comportement
 
-- Réponse en moins de 6 s : affichée directement. Sinon le téléphone redemande, 60 s au maximum.
+- Réponse en moins de 2 s : rendue directement. Sinon le téléphone redemande, 10 min au maximum ; elle reste disponible 1 h.
+- Le même message renvoyé (« Réessayer ») ne relance pas l'agent, sauf si la demande avait échoué.
 - Toutes les phrases vont dans la même conversation Hermes.
 - Si Hermes pose une question à choix, elle s'affiche ; la phrase suivante y répond.
 - Une action à valider n'est jamais validable depuis la montre : elle le signale seulement.

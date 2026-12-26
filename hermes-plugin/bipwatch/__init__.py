@@ -34,9 +34,9 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8690
 MAX_BODY = 2 * 1024 * 1024
 MIN_TOKEN = 24
-REPLY_WAIT = 6.0  # le téléphone abandonne une requête vers 10 s
+REPLY_WAIT = 2.0  # le téléphone abandonne une requête vers 10 s, envoi de l'audio compris
 RETRY_MS = 1500
-JOB_TTL = 600.0
+JOB_TTL = 3600.0
 REPLY_MAX = 140  # au-delà, l'app coupe
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
@@ -171,7 +171,9 @@ class WatchTransport:
             return web.json_response({"status": "error"}, status=400)
 
         job = self.jobs.get(job_id)
-        if job is None:  # le même id renvoyé par le téléphone ne relance pas l'agent
+        # Le même id renvoyé par le téléphone ne relance pas l'agent, sauf si la demande avait échoué.
+        if job is None or (job.done.is_set() and job.status == "error"):
+            logger.info("Montre : message %s reçu, envoyé par le téléphone à %s", job_id, str(body.get("ts"))[:30])
             self._forget_old_jobs()
             job = self.jobs[job_id] = Job(lang)
             try:

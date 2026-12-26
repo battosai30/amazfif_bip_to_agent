@@ -8,7 +8,13 @@ import { create, id, codec } from "@zos/media";
 import { queryPermission, requestPermission } from "@zos/app";
 import { localStorage } from "@zos/storage";
 import { Vibrator, Time, VIBRATOR_SCENE_SHORT_STRONG, VIBRATOR_SCENE_NOTIFICATION } from "@zos/sensor";
-import { setPageBrightTime, resetPageBrightTime, pauseDropWristScreenOff, resetDropWristScreenOff } from "@zos/display";
+import {
+  setPageBrightTime,
+  resetPageBrightTime,
+  pauseDropWristScreenOff,
+  resetDropWristScreenOff,
+  setWakeUpRelaunch,
+} from "@zos/display";
 import { onKey, offKey, KEY_BACK, KEY_EVENT_CLICK, KEY_EVENT_PRESS, KEY_EVENT_RELEASE } from "@zos/interaction";
 import { getText } from "@zos/i18n";
 import { BasePage } from "@zeppos/zml/base-page";
@@ -19,6 +25,10 @@ const { width: W, height: H } = getDeviceInfo();
 const FILE = "voice.opus";
 const CHUNK_BYTES = 3000; // multiple de 3 : base64 concaténable
 const MIN_MS = 600;
+const BRIGHT_MS = 120000;
+const ASK_MS = 4000; // en attente : la réponse est poussée par le téléphone, et redemandée au cas où
+const WAIT_MAX_MS = 600000;
+const RESUME_MAX_MS = 3600000; // au-delà, une attente interrompue est oubliée au lancement
 const MIC_PERMISSION = "device:os.mic";
 
 const FONT_MED = "fonts/Inter-Medium.ttf";
@@ -322,10 +332,11 @@ Page(
         clock.onPerMinute(() => ui.clock.setProperty(hmUI.prop.TEXT, nowHHMM()));
       } catch (e) {}
 
-      setPageBrightTime({ brightTime: 120000 });
+      setPageBrightTime({ brightTime: BRIGHT_MS });
       show(this.overlayWidgets, false);
       this.goIdle();
       this.refreshConfig();
+      this.resumeWaiting();
     },
 
     onDestroy() {
@@ -556,7 +567,11 @@ Page(
     onCall(data) {
       if (!data) return;
       if (data.method === "config") this.applyConfig(data.params, true);
-      if (data.method === "reply" && this.state.phase === "waiting") this.showResult(data.params);
+      if (data.method === "reply") {
+        const { phase, sid } = this.state;
+        const res = data.params || {};
+        if ((phase === "waiting" || phase === "sending") && res.id === sid) this.showResult(res);
+      }
       if (data.method === "relearn") this.startLearning();
     },
 
@@ -684,6 +699,7 @@ Page(
         return;
       }
       const s = this.state;
+      this.endWaiting();
       s.recorder = rec;
       s.phase = "recording";
       s.t0 = Date.now();
@@ -727,6 +743,7 @@ Page(
         return;
       }
       s.lastDuration = durationMs;
+      s.sid = Date.now() + "-" + Math.floor(Math.random() * 1e4);
       this.setTimer("send", () => this.send(durationMs), 500);
       this.beginSending();
     },
@@ -739,11 +756,16 @@ Page(
       this.setSecondary("0 %", COL.muted);
     },
 
-    retry() {
+    // Reprend la même demande (même id) : si le téléphone l'a déjà transmise, on se remet à l'attendre
+    // au lieu de faire travailler l'agent deux fois.
+    async retry() {
       const s = this.state;
       if (s.phase !== "idle" || !s.lastDuration) return;
       this.beginSending();
-      this.send(s.lastDuration);
+      const res = await this.askPhone();
+      if (s.phase !== "sending") return;
+      if (res && (res.state === "pending" || res.state === "done" || res.state === "sent")) this.showResult(res);
+      else this.send(s.lastDuration);
     },
 
     // ======================= Envoi =======================
@@ -755,7 +777,7 @@ Page(
       } catch (e) {
         return this.showError(t("err_audio"), t("err_audio_hint"));
       }
-      const sid = Date.now() + "-" + Math.floor(Math.random() * 1e4);
+      const sid = this.state.sid;
       const total = Math.ceil(bytes.length / CHUNK_BYTES);
       try {
         await this.request(
@@ -777,10 +799,82 @@ Page(
         this.setPrimary(t("transmitting"));
         this.setSecondary(this.state.cfg.host || "", COL.muted);
         this.spin();
-        const res = await this.request({ method: "audio.end", params: { id: sid } }, { timeout: 15000 });
-        this.showResult(res);
       } catch (e) {
         this.showError(t("err_phone"), t("err_phone_hint"));
+        return;
+      }
+      let res;
+      try {
+        res = await this.request({ method: "audio.end", params: { id: sid } }, { timeout: 8000 });
+      } catch (e) {
+        res = { state: "pending" }; // accusé perdu : le téléphone dira s'il a bien tout reçu
+      }
+      if (this.state.phase === "sending") this.showResult(res);
+    },
+
+    // ======================= Attente de la réponse =======================
+
+    async askPhone() {
+      try {
+        return await this.request({ method: "result.get", params: { id: this.state.sid } }, { timeout: 8000 });
+      } catch (e) {
+        return null;
+      }
+    },
+
+    startWaiting(since) {
+      const s = this.state;
+      s.phase = "waiting";
+      s.waitSince = since;
+      storeSet("waiting", JSON.stringify({ id: s.sid, at: since }));
+      this.setLook("think");
+      this.setPills(null);
+      this.setPrimary(t("thinking"));
+      this.setSecondary(s.cfg.host || "", COL.muted);
+      setPageBrightTime({ brightTime: BRIGHT_MS });
+      this.relaunchOnWake(true);
+      this.setTimer("ask", () => this.checkResult(), ASK_MS);
+    },
+
+    endWaiting() {
+      this.clearTimer("ask");
+      storeSet("waiting", "");
+      this.relaunchOnWake(false);
+    },
+
+    // Écran éteint, le système ferme l'app au bout de 10 s : pendant l'attente, elle se rouvre au réveil.
+    relaunchOnWake(relaunch) {
+      try {
+        setWakeUpRelaunch({ relaunch });
+      } catch (e) {}
+    },
+
+    resumeWaiting() {
+      const saved = storeJson("waiting");
+      if (!saved) return;
+      if (Date.now() - saved.at > RESUME_MAX_MS) {
+        this.endWaiting();
+        return;
+      }
+      this.state.sid = saved.id;
+      this.startWaiting(Date.now());
+      this.checkResult();
+    },
+
+    async checkResult() {
+      const s = this.state;
+      const sid = s.sid;
+      const res = await this.askPhone();
+      if (s.phase !== "waiting" || s.sid !== sid) return;
+      if (res && res.state === "none") {
+        this.showError(t("err_phone"), t("err_phone_hint"));
+      } else if (res && res.state !== "pending") {
+        this.showResult(res);
+      } else if (Date.now() - s.waitSince > WAIT_MAX_MS) {
+        if (res) this.showResult({ state: "error", code: "timeout" });
+        else this.showError(t("err_phone"), t("err_phone_hint"));
+      } else {
+        this.setTimer("ask", () => this.checkResult(), ASK_MS);
       }
     },
 
@@ -788,13 +882,10 @@ Page(
       const s = this.state;
       res = res || { state: "error", reply: t("err_unknown") };
       if (res.state === "pending") {
-        s.phase = "waiting";
-        this.setLook("think");
-        this.setPills(null);
-        this.setPrimary(t("thinking"));
-        this.setSecondary(s.cfg.host || "", COL.muted);
+        this.startWaiting(Date.now());
         return;
       }
+      this.endWaiting();
       if (res.state === "done") {
         const reply = { text: res.reply || t("done_default"), time: nowHHMM() };
         storeSet("lastReply", JSON.stringify(reply));
@@ -834,6 +925,7 @@ Page(
 
     showError(title, detail) {
       const s = this.state;
+      this.endWaiting();
       s.phase = "idle";
       this.setLook("err");
       this.setPrimary(title);

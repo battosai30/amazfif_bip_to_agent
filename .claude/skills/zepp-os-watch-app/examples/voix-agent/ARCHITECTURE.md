@@ -60,13 +60,16 @@ APIs Zepp OS repérées (types officiels, à tester sur la montre) :
 | Réponse | Effet sur la montre |
 |---|---|
 | `{"status":"done","reply":"Texte court"}` | affiche `reply` + vibration |
-| `{"status":"accepted","poll_url":"https://…","retry_after_ms":2000}` | le téléphone interroge `poll_url` (GET) jusqu'à `done` / `error` ou 60 s, tant que l'app est ouverte |
+| `{"status":"accepted","poll_url":"https://…","retry_after_ms":2000}` | le téléphone interroge `poll_url` (GET) jusqu'à `done` / `error` ou 10 min |
 | `{"status":"error","reply":"message"}` | affiche l'erreur |
 | tout autre 2xx (y compris corps vide / non JSON) | « Envoyé ✓ » |
 | non-2xx / réseau | « Échec » + code |
 
 Règles :
 - `reply` : texte brut, **≤ 140 caractères conseillés** (tronqué au-delà sur la montre).
+- La montre n'attend jamais la destination : le téléphone accuse réception aussitôt, puis pousse le résultat ; la montre le
+  redemande toutes les 4 s (`result.get`), et à la réouverture si l'app s'est fermée entre-temps.
+- « Réessayer » renvoie le **même `id`** : une destination qui connaît déjà cet `id` ne doit pas relancer le travail.
 - Répondre en **moins de ~8 s** (limite d'environ 10 s des requêtes Zepp côté téléphone) ; au-delà, utiliser `accepted` + `poll_url`.
 
 ## Interface montre (v1.3)
@@ -86,7 +89,15 @@ Règles :
 - Langues : fr, en, de, es, it (`page/i18n`, `setting/i18n`), anglais par défaut.
 - Scénarios testés par `tools/harness` (modules Zepp simulés, 58 vérifications).
 
+## Destination Hermes
+
+Plugin [`hermes-plugin/`](../hermes-plugin) : la montre devient un canal de Hermes Agent (comme Telegram), sans n8n.
+Il parle le contrat v1, remet l'Opus de la montre en Ogg, et laisse Hermes transcrire.
+
 ## Contraintes connues
+
+- L'enregistrement de la montre n'est **pas** un `.opus` standard : paquets précédés de 8 octets, 16 kHz mono.
+  La destination doit le convertir avant de transcrire (`hermes-plugin/bipwatch/zepp_opus.py`).
 
 - Transfert BLE montre → téléphone : ~4 s pour 5 s d'audio (~9,7 Ko).
 - `fetch` côté téléphone : corps texte (JSON) ; pas d'envoi `multipart` documenté.

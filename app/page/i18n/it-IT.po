@@ -104,5 +104,5 @@ msgid "err_session"
 msgstr "Sessione audio persa"
 
 msgid "err_timeout"
-msgstr "Nessuna risposta (60 s)"
+msgstr "Nessuna risposta (10 min)"
 

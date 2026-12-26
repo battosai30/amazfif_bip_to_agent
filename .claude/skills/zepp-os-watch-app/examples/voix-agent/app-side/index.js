@@ -2,14 +2,19 @@
 // - fournit la configuration à la montre et la pousse quand elle change ;
 // - reçoit l'audio par morceaux base64, l'envoie à LA destination (contrat v1) ;
 // - interprète la réponse : done / accepted + poll_url / error / autre 2xx.
+// La montre n'attend jamais la destination : `audio.end` répond aussitôt « pending », puis le résultat est
+// poussé (`reply`) et reste disponible (`result.get`) si la montre l'a manqué ou a quitté l'app.
 import { BaseSideService, settingsLib } from "@zeppos/zml/base-side";
 import { KEYS, normalize } from "../shared/config";
 
-const POLL_MAX_MS = 60000;
+const POLL_MAX_MS = 600000;
+const JOB_KEY = "job"; // dernière demande, gardée si le téléphone relance ce service
 const REPLY_MAX = 140;
 
 let session = null;
 let pollToken = 0;
+let polling = false;
+let job = null; // { id, pollUrl, retryMs, result }
 
 function getConfig() {
   const raw = {};
@@ -51,6 +56,17 @@ function headers(cfg, json) {
   return h;
 }
 
+function saveJob() {
+  try {
+    settingsLib.setItem(JOB_KEY, JSON.stringify(job));
+  } catch (e) {}
+}
+
+function loadJob() {
+  if (!job) job = parseBody(settingsLib.getItem(JOB_KEY));
+  return job;
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -76,6 +92,7 @@ AppSideService(
     onDestroy() {},
 
     onSettingsChange({ key } = {}) {
+      if (key === JOB_KEY) return;
       if (key === "relearn") {
         this.call({ method: "relearn", params: {} });
         return;
@@ -83,27 +100,65 @@ AppSideService(
       this.call({ method: "config", params: publicConfig(getConfig()) });
     },
 
-    async poll(token, url, retryMs) {
+    finish(result) {
+      job.result = result;
+      saveJob();
+      try {
+        this.call({ method: "reply", params: Object.assign({ id: job.id }, result) });
+      } catch (e) {
+        // montre absente : elle demandera le résultat à son retour
+      }
+    },
+
+    async post(token, cfg, envelope) {
+      let result;
+      try {
+        const r = await fetch({
+          url: cfg.url,
+          method: "POST",
+          headers: headers(cfg, true),
+          body: JSON.stringify(envelope),
+        });
+        result = interpret(r.status, r.body);
+      } catch (e) {
+        result = { state: "error", code: "network", detail: shortText(e && e.message ? e.message : e) };
+      }
+      if (token !== pollToken) return;
+      if (result.state !== "pending") {
+        this.finish(result);
+        return;
+      }
+      job.pollUrl = result.pollUrl;
+      job.retryMs = result.retryMs;
+      saveJob();
+      this.poll(token);
+    },
+
+    async poll(token) {
       const cfg = getConfig();
       const deadline = Date.now() + POLL_MAX_MS;
-      let wait = Math.min(Math.max(retryMs, 1000), 10000);
-      while (Date.now() < deadline && token === pollToken) {
+      const bounded = (ms) => Math.min(Math.max(ms || 2000, 1000), 10000);
+      let wait = bounded(job.retryMs);
+      polling = true;
+      while (Date.now() < deadline) {
         await sleep(wait);
         if (token !== pollToken) return;
         try {
-          const r = await fetch({ url, method: "GET", headers: headers(cfg, false) });
+          const r = await fetch({ url: job.pollUrl, method: "GET", headers: headers(cfg, false) });
+          if (token !== pollToken) return;
           const res = interpret(r.status, r.body);
           if (res.state === "pending") {
-            wait = Math.min(Math.max(res.retryMs, 1000), 10000);
-            continue;
+            wait = bounded(res.retryMs);
+          } else if (!(res.code === "http" && res.status >= 500)) {
+            polling = false;
+            this.finish(res);
+            return;
           }
-          this.call({ method: "reply", params: res.state === "sent" ? { state: "sent" } : res });
-          return;
         } catch (e) {
           // erreur réseau passagère : on réessaie jusqu'à l'échéance
         }
       }
-      if (token === pollToken) this.call({ method: "reply", params: { state: "error", code: "timeout" } });
+      if (token === pollToken) polling = false; // `result.get` relancera l'attente si la montre insiste
     },
 
     async onRequest(req, res) {
@@ -116,6 +171,7 @@ AppSideService(
 
           case "audio.begin":
             pollToken++; // annule une éventuelle attente précédente
+            polling = false;
             session = {
               id: params.id,
               size: params.size,
@@ -162,25 +218,29 @@ AppSideService(
               lang: s.lang || undefined,
               audio: { format: s.format, encoding: "base64", size: s.size, duration_ms: s.durationMs, data },
             };
-            let result;
-            try {
-              const r = await fetch({
-                url: cfg.url,
-                method: "POST",
-                headers: headers(cfg, true),
-                body: JSON.stringify(envelope),
-              });
-              result = interpret(r.status, r.body);
-            } catch (e) {
-              result = { state: "error", code: "network", detail: shortText(e && e.message ? e.message : e) };
-            }
-            if (result.state === "pending") {
-              const token = ++pollToken;
+            job = { id: s.id };
+            saveJob();
+            const token = ++pollToken;
+            polling = true;
+            res(null, { state: "pending" });
+            this.post(token, cfg, envelope);
+            return;
+          }
+
+          case "result.get": {
+            const known = loadJob();
+            if (!known || known.id !== params.id) {
+              res(null, { state: "none" });
+            } else if (known.result) {
+              res(null, known.result);
+            } else if (polling) {
               res(null, { state: "pending" });
-              this.poll(token, result.pollUrl, result.retryMs);
-              return;
+            } else if (known.pollUrl) {
+              res(null, { state: "pending" });
+              this.poll(++pollToken);
+            } else {
+              res(null, { state: "error", code: "network" }); // service relancé pendant l'envoi
             }
-            res(null, result);
             return;
           }
 

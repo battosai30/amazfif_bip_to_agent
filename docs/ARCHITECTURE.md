@@ -60,13 +60,16 @@ APIs Zepp OS repérées (types officiels, à tester sur la montre) :
 | Réponse | Effet sur la montre |
 |---|---|
 | `{"status":"done","reply":"Texte court"}` | affiche `reply` + vibration |
-| `{"status":"accepted","poll_url":"https://…","retry_after_ms":2000}` | le téléphone interroge `poll_url` (GET) jusqu'à `done` / `error` ou 60 s, tant que l'app est ouverte |
+| `{"status":"accepted","poll_url":"https://…","retry_after_ms":2000}` | le téléphone interroge `poll_url` (GET) jusqu'à `done` / `error` ou 10 min |
 | `{"status":"error","reply":"message"}` | affiche l'erreur |
 | tout autre 2xx (y compris corps vide / non JSON) | « Envoyé ✓ » |
 | non-2xx / réseau | « Échec » + code |
 
 Règles :
 - `reply` : texte brut, **≤ 140 caractères conseillés** (tronqué au-delà sur la montre).
+- La montre n'attend jamais la destination : le téléphone accuse réception aussitôt, puis pousse le résultat ; la montre le
+  redemande toutes les 4 s (`result.get`), et à la réouverture si l'app s'est fermée entre-temps.
+- « Réessayer » renvoie le **même `id`** : une destination qui connaît déjà cet `id` ne doit pas relancer le travail.
 - Répondre en **moins de ~8 s** (limite d'environ 10 s des requêtes Zepp côté téléphone) ; au-delà, utiliser `accepted` + `poll_url`.
 
 ## Interface montre (v1.3)

@@ -28,6 +28,12 @@ AppSideService(BaseSideService({ onRequest(req, res) { res(null, data); }, onSet
   chaîne ou un objet ⇒ `typeof body === "string" ? JSON.parse(body) : body`.
 - **Délai ~10 s** par requête (rapporté) ⇒ contrat asynchrone : `{status:"accepted", poll_url}` puis
   interrogation périodique ; sinon `{status:"done", reply}` en < 8 s.
+- **Ne jamais faire attendre un `request` de la montre sur un appel réseau** : son délai expire et l'app affiche à tort
+  « Téléphone injoignable » alors que la destination travaille. Accuser réception aussitôt (`res(null, {state:"pending"})`),
+  puis pousser le résultat (`this.call`) **et** le laisser à disposition (`result.get`), que la montre redemande.
+- Réessayer avec le **même `id`**, sinon l'agent travaille deux fois (voire s'interrompt lui-même).
+- Écran éteint, le système ferme l'app après 10 s : mémoriser l'attente dans `localStorage`, la reprendre dans `build()`,
+  et `setWakeUpRelaunch({ relaunch: true })` (`@zos/display`) pendant l'attente.
 - Ne jamais envoyer de secrets à la montre (config publique sans jeton).
 
 ## Contrat v1 (`examples/voix-agent/ARCHITECTURE.md`)

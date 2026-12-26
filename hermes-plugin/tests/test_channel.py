@@ -134,6 +134,25 @@ def test_poll_url_is_https_behind_the_reverse_proxy(tmp_path, monkeypatch):
     asyncio.run(run())
 
 
+def test_a_failed_message_can_be_sent_again(tmp_path, monkeypatch):
+    outcomes = ["failure", "success"]
+
+    async def hermes(transport, inbound):
+        outcome = outcomes.pop(0)
+        if outcome == "success":
+            await transport.send(say("Cette fois oui", **FINAL))
+        return outcome
+
+    async def run():
+        async with channel(tmp_path, hermes, monkeypatch) as c:
+            _, state = await c.call("POST", "/v1/voice", json=body())
+            assert state["status"] == "error"
+            _, state = await c.call("POST", "/v1/voice", json=body())
+            assert state == {"status": "done", "reply": "Cette fois oui"}
+
+    asyncio.run(run())
+
+
 def test_a_queued_message_waits_for_its_answer(tmp_path, monkeypatch):
     async def hermes(transport, inbound):
         return "success"  # Hermes démarre : tour fini, rien d'envoyé
